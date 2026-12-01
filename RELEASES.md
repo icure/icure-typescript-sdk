@@ -1351,3 +1351,8 @@ Maintenance release (version bump only).
 - Added `EncryptedFieldsConfig.Defaults.relatedPerson` (`created`, `modified`, `companyName`, `languages`, `civility` encrypted by default), overridable through the `relatedPerson` entry of `encryptedFieldsConfig`
 - Added optional `partnerType` to `Partnership` (`patient`, `healthcareParty` or `relatedPerson`) to reference a related person from a patient
 - **Requires iCure backend (kraken) with `RelatedPersonManagement.*` permissions** for the related person endpoints; users without them get a 403
+
+## [MISSING] 8.18.0 (2026-12-01)
+<!-- tag: 8.18.0 | target: 51eb00ed6d9a88fcec04b70fc852341c2744a08c | prerelease: false -->
+
+- Added optional `tags` and `codes` (`Array<CodeStub>`) to `CareTeamMember`, used in `HealthElement.careTeam` (mirrors cardinal-sdk#803)
