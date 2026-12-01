@@ -20,6 +20,14 @@ export class CareTeamMember {
   }
 
   id?: string
+  /**
+   * Tags qualifying this care team member.
+   */
+  tags?: Array<CodeStub>
+  /**
+   * Codes qualifying this care team member.
+   */
+  codes?: Array<CodeStub>
   careTeamMemberType?: CareTeamMember.CareTeamMemberTypeEnum
   healthcarePartyId?: string
   quality?: CodeStub
