@@ -220,4 +220,92 @@ describe('JWT provider resiliency test', () => {
       expect(token?.token).to.be.equal(authApi.jwt)
     }
   })
+
+  function jwtExpiringIn(seconds: number, extraClaims: { [k: string]: any } = {}) {
+    return `jwt.${b2a(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + seconds, ...extraClaims }))}.${Math.floor(
+      100000 + Math.random() * 900000
+    )}`
+  }
+
+  // JwtBridgedAuthService considers a token expired 30 seconds before its actual expiration (expiry buffer).
+  for (const [description, secondsToExpiry] of [
+    ['expired a few seconds ago', -5],
+    ['about to expire', 5],
+    ['within the expiry buffer', 25],
+  ] as const) {
+    it(`JwtBridgedAuthService - refreshes a token that is ${description} instead of sending it`, async () => {
+      const fakeAuthApi = new FakeAuthApi()
+      const initialJwt = jwtExpiringIn(secondsToExpiry)
+      const authService = new JwtBridgedAuthService(
+        fakeAuthApi,
+        'username',
+        'password',
+        {},
+        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() }
+      )
+      const headers = await authService.getAuthHeaders()
+      expect(headers[0].data).to.not.equal(`Bearer ${initialJwt}`)
+      expect(headers[0].data).to.equal(`Bearer ${fakeAuthApi.jwt}`)
+    })
+  }
+
+  for (const [description, secondsToExpiry] of [
+    ['just outside the expiry buffer', 40],
+    ['still valid for a long time', 3600],
+  ] as const) {
+    it(`JwtBridgedAuthService - uses a token that is ${description} without refreshing it`, async () => {
+      const fakeAuthApi = new FakeAuthApi()
+      const initialJwt = jwtExpiringIn(secondsToExpiry)
+      const authService = new JwtBridgedAuthService(
+        fakeAuthApi,
+        'username',
+        'password',
+        {},
+        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() }
+      )
+      const headers = await authService.getAuthHeaders()
+      expect(headers[0].data).to.equal(`Bearer ${initialJwt}`)
+    })
+  }
+
+  it('SmartAuthProvider - if a password is not good enough for the required auth class, asks for a different kind of secret', async () => {
+    const passwordAuthClass = 20
+    const shortLivedTokenAuthClass = 40
+    const password = 'the-password' // pragma: allowlist secret
+    const shortLivedToken = 'the-short-lived-token'
+    class AuthClassAuthApi extends FakeAuthApi {
+      login(body?: LoginCredentials): Promise<AuthenticationResponse> {
+        const tac = body?.password === password ? passwordAuthClass : body?.password === shortLivedToken ? shortLivedTokenAuthClass : undefined
+        if (tac === undefined) return Promise.reject(new XHRError('', '', 401, 'Unauthorized', new Headers()))
+        return Promise.resolve(new AuthenticationResponse({ token: jwtExpiringIn(3600, { tac }), refreshToken: jwtExpiringIn(86400) }))
+      }
+    }
+    const askedSecretTypes: AuthSecretType[][] = []
+    const authProvider = await SmartAuthProvider.initialise(
+      new AuthClassAuthApi(),
+      'username',
+      {
+        getSecret: async (acceptedSecrets: AuthSecretType[]) => {
+          askedSecretTypes.push(acceptedSecrets)
+          if (askedSecretTypes.length > 2) throw new Error('Asked for a secret too many times')
+          return acceptedSecrets.includes(AuthSecretType.PASSWORD)
+            ? { value: password, secretType: AuthSecretType.PASSWORD }
+            : { value: shortLivedToken, secretType: AuthSecretType.SHORT_LIVED_TOKEN }
+        },
+      },
+      { initialAuthToken: jwtExpiringIn(3600), initialRefreshToken: jwtExpiringIn(86400), debugLog: false }
+    )
+    // Simulate a request that got a 401 asking for a higher auth class, as XHR.sendCommand does.
+    const service = authProvider.getAuthService()
+    await service.getAuthHeaders()
+    service.invalidateHeader(new XHRError('', 'This operation requires an higher security context', 401, 'Unauthorized', new Headers()))
+    const headers = await service.getAuthHeaders(shortLivedTokenAuthClass)
+
+    expect(askedSecretTypes).to.have.length(2)
+    expect(askedSecretTypes[0]).to.include(AuthSecretType.PASSWORD)
+    expect(askedSecretTypes[1]).to.not.include(AuthSecretType.PASSWORD)
+    expect(askedSecretTypes[1]).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
+    const tac = JSON.parse(Buffer.from(headers[0].data.substring('Bearer '.length).split('.')[1], 'base64').toString())['tac']
+    expect(tac).to.equal(shortLivedTokenAuthClass)
+  })
 })
