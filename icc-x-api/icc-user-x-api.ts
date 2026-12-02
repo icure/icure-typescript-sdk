@@ -95,7 +95,6 @@ export class IccUserXApi extends IccUserApi {
   async checkPassword(password: string): Promise<boolean> {
     const userInfo = await this.getGroupAndUserIdFromToken()
     if (!!userInfo) {
-      console.log(this.authApi)
       const loginUserId = !!userInfo.groupId ? `${userInfo.groupId}/${userInfo.userId}` : userInfo.userId
       try {
         return (await this.authApi.login({ username: loginUserId, password: password })).successful ?? false
