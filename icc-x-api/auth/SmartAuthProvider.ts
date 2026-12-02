@@ -373,7 +373,7 @@ class TokenProvider {
         return result.success
       } else if (result.failure == DoGetTokenResultFailureReason.NEEDS_2FA) {
         return this.askTotpAndGetToken(secretDetails.value, minimumAuthenticationClassLevel)
-      } else if (secretDetails.value == AuthSecretType.PASSWORD && result.failure == DoGetTokenResultFailureReason.INVALID_AUTH_CLASS_LEVEL) {
+      } else if (secretDetails.secretType == AuthSecretType.PASSWORD && result.failure == DoGetTokenResultFailureReason.INVALID_AUTH_CLASS_LEVEL) {
         // If we tried a password, and it turns out that the user has 2fa not enabled next time we don't consider password valid
         return this.askSecretAndGetToken(minimumAuthenticationClassLevel, false)
       } // else retry
