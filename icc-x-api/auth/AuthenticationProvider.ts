@@ -1,6 +1,5 @@
 import { AuthService } from './AuthService'
 import { IccAuthApi } from '../../icc-api'
-import { EnsembleAuthService } from './EnsembleAuthService'
 import { JwtBridgedAuthService } from './JwtBridgedAuthService'
 import { NoAuthService } from './NoAuthService'
 import { BasicAuthService } from './BasicAuthService'
@@ -28,55 +27,6 @@ export interface AuthenticationProvider {
   switchGroup(newGroupId: string, matches: Array<UserGroup>): Promise<AuthenticationProvider>
 
   getIcureTokens(): Promise<{ token: string; refreshToken: string } | undefined>
-}
-
-export class EnsembleAuthenticationProvider implements AuthenticationProvider {
-  private readonly basicAuth: BasicAuthService
-  private jwtAuth: JwtAuthService | JwtBridgedAuthService
-  private suspensionEnd: Date | undefined
-
-  constructor(
-    private readonly authApi: IccAuthApi,
-    private readonly username: string,
-    private readonly password: string,
-    private readonly jwtTimeout: number = 3600,
-    jwtAuth?: JwtAuthService | JwtBridgedAuthService,
-    basicAuth?: BasicAuthService,
-    thirdPartyTokens: { [thirdParty: string]: string } = {}
-  ) {
-    this.jwtAuth = jwtAuth ?? new JwtBridgedAuthService(this.authApi, this.username, this.password, thirdPartyTokens, undefined)
-    this.basicAuth = basicAuth ?? new BasicAuthService(this.username, this.password)
-  }
-
-  getIcureTokens(): Promise<{ token: string; refreshToken: string } | undefined> {
-    return this.jwtAuth.getIcureTokens()
-  }
-
-  getAuthService(): AuthService {
-    // If the jwtAuth is in an error state, it instantiates a new one,
-    // but it will not use it until the suspension ends
-    if (this.jwtAuth.isInErrorState()) {
-      console.warn('Error state in JWT, I will skip it')
-      this.jwtAuth = new JwtBridgedAuthService(this.authApi, this.username, this.password, {}, undefined)
-      this.suspensionEnd = new Date(new Date().getTime() + this.jwtTimeout * 1000)
-    }
-
-    return !!this.suspensionEnd && new Date() <= this.suspensionEnd
-      ? new EnsembleAuthService(null, new NoAuthService(), this.basicAuth)
-      : new EnsembleAuthService(this.jwtAuth, new NoAuthService(), this.basicAuth)
-  }
-
-  async switchGroup(newGroupId: string, matches: Array<UserGroup>): Promise<AuthenticationProvider> {
-    const switchInfo = await switchJwtAuth(this.authApi, this.jwtAuth, this.username, this.password, newGroupId, matches)
-    return new EnsembleAuthenticationProvider(
-      this.authApi,
-      switchInfo.loginForGroup,
-      this.password,
-      this.jwtTimeout,
-      switchInfo.switchedJwtAuth,
-      new BasicAuthService(switchInfo.loginForGroup, this.password)
-    )
-  }
 }
 
 export class JwtAuthenticationProvider implements AuthenticationProvider {

@@ -10,7 +10,6 @@ import { XHR } from '../../../icc-api/api/XHR'
 import XHRError = XHR.XHRError
 import { JwtError } from '../../../icc-x-api/auth/JwtError'
 import { BasicAuthService } from '../../../icc-x-api/auth/BasicAuthService'
-import { EnsembleAuthService } from '../../../icc-x-api/auth/EnsembleAuthService'
 import { NoAuthService } from '../../../icc-x-api/auth/NoAuthService'
 import { AuthSecretDetails, AuthSecretType, SmartAuthProvider } from '../../../icc-x-api/auth/SmartAuthProvider'
 
@@ -182,22 +181,6 @@ describe('JWT provider resiliency test', () => {
 
     if (!!jwtService.jwtGetter) {
       const token = await jwtService.jwtGetter()
-
-      expect(token?.token).to.be.equal(initialJwt)
-    }
-  })
-
-  it('An EnsembleAuthService supports the jwtGetter', async () => {
-    const initialJwt = generateJwt()
-    const initialRefresh = generateRefreshJwt()
-    const fakeAuthApi = new FakeAuthApi()
-    const basic = new BasicAuthService('username', 'password')
-    const jwtService = new JwtAuthService(fakeAuthApi, { authJwt: initialJwt, refreshJwt: initialRefresh })
-    const service = new EnsembleAuthService(jwtService, new NoAuthService(), basic) as AuthService
-    expect(service.jwtGetter).not.to.be.undefined
-
-    if (!!service.jwtGetter) {
-      const token = await service.jwtGetter()
 
       expect(token?.token).to.be.equal(initialJwt)
     }

@@ -9,9 +9,8 @@ The AuthenticationProviders defined in `icc-x-api/auth/AuthenticationProvider` a
 - **NoAuthenticationProvider**: it will pass no authentication headers to the requests. It can be used when passing the SESSION-ID from the Cookies.
 - **BasicAuthenticationProvider**: it will pass to the requests a Basic Authentication header.
 - **JwtAuthenticationProvider**: it will pass to the requests the Bearer Token header. If the user does not have a token, it will automatically fetch one from the Back-end. If the token is expired, it will automatically refresh it.
-- **EnsembleAuthenticationProvider**: it will try to use several authentication methods until it finds one that works. First, it will try with the Jwt Authentication, then with the SESSION-ID (no authentication header), then with the Basic authentication. _Note_: if the JWT Authentication fails, it will not try it again for a period of time which duration can be configured in the parameters (default: 1 hour).
 
-**Note**: to instantiate a `JwtAuthenticationProvider` or a `EnsembleAuthenticationProvider` you need to pass as parameter an instance of `IccAuthApi`.<br>
+**Note**: to instantiate a `JwtAuthenticationProvider` you need to pass as parameter an instance of `IccAuthApi`.<br>
 **Note**: If not authentication provider is specified, the `NoAuthenticationProvider` is used by default.<br>
 
 ### Example
@@ -28,12 +27,11 @@ const xHcpApi = new IccHcpartyXApi(ICURE_URL, HEADERS, new JwtAuthenticationProv
 ## Send a request using XHR
 
 To specify the authentication method when using the `sendCommand` method, you can specify the authentication method by passing a AuthenticationService.
-There are four implementation of `AuthenticationService` and their working is analogous to their corresponding provider:
+There are three implementations of `AuthenticationService` and their working is analogous to their corresponding provider:
 
 - **NoAuthService**
 - **BasicAuthService**
 - **JwtAuthService**
-- **EnsembleAuthService**
 
 **Note**: if no `AuthenticationService` is specified, the `NoAuthService` is used by default.
 

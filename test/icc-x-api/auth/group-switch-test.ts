@@ -11,7 +11,6 @@ import { IccAuthApi, IccUserApi } from '../../../icc-api'
 import {
   AuthenticationProvider,
   BasicAuthenticationProvider,
-  EnsembleAuthenticationProvider,
   JwtAuthenticationProvider,
   NoAuthenticationProvider,
 } from '../../../icc-x-api/auth/AuthenticationProvider'
@@ -42,17 +41,6 @@ describeNoLite('Authentication providers should be able to switch group', functi
       () =>
         Promise.resolve(
           new JwtAuthenticationProvider(new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch), userDetails.userLogin, userDetails.userPw12)
-        ),
-    ],
-    [
-      'Ensemble',
-      () =>
-        Promise.resolve(
-          new EnsembleAuthenticationProvider(
-            new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch),
-            userDetails.userLogin,
-            userDetails.userPw12
-          )
         ),
     ],
     [

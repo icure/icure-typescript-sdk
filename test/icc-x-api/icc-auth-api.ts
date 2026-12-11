@@ -6,7 +6,7 @@ import { IccAuthApi } from '../../icc-api'
 import { crypto } from '../../node-compat'
 import { TestApi } from '../utils/TestApi'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
-import { EnsembleAuthenticationProvider } from '../../icc-x-api'
+import { JwtAuthenticationProvider } from '../../icc-x-api'
 
 setLocalStorage(fetch)
 let env: TestVars
@@ -33,7 +33,7 @@ describe('icc-auth-api Tests', () => {
     const username = env.dataOwnerDetails[hcp1Username].user
     const password = env.dataOwnerDetails[hcp1Username].password
 
-    const authenticationProvider = new EnsembleAuthenticationProvider(
+    const authenticationProvider = new JwtAuthenticationProvider(
       new IccAuthApi(env.iCureUrl, {}, new NoAuthenticationProvider(), fetch),
       username,
       password

@@ -52,12 +52,7 @@ import { StorageFacade } from './storage/StorageFacade'
 import { KeyStorageFacade } from './storage/KeyStorageFacade'
 import { LocalStorageImpl } from './storage/LocalStorageImpl'
 import { KeyStorageImpl } from './storage/KeyStorageImpl'
-import {
-  AuthenticationProvider,
-  EnsembleAuthenticationProvider,
-  JwtAuthenticationProvider,
-  NoAuthenticationProvider,
-} from './auth/AuthenticationProvider'
+import { AuthenticationProvider, JwtAuthenticationProvider, NoAuthenticationProvider } from './auth/AuthenticationProvider'
 import { CryptoPrimitives, WebCryptoPrimitives } from './crypto/CryptoPrimitives'
 import { UserEncryptionKeysManager } from './crypto/UserEncryptionKeysManager'
 import { IcureStorageFacade } from './storage/IcureStorageFacade'
@@ -640,14 +635,18 @@ async function getAuthenticationProvider(
     !!authenticationOptions.username &&
     !!authenticationOptions.password
   ) {
-    authenticationProvider = new EnsembleAuthenticationProvider(
-      new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl),
+    const authApi = new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl)
+    authenticationProvider = new JwtAuthenticationProvider(
+      authApi,
       authenticationOptions.username,
       authenticationOptions.password,
-      3600,
-      undefined,
-      undefined,
-      authenticationOptions.thirdPartyTokens
+      new JwtBridgedAuthService(
+        authApi,
+        authenticationOptions.username,
+        authenticationOptions.password,
+        authenticationOptions.thirdPartyTokens ?? {},
+        undefined
+      )
     )
   } else if ('thirdPartyTokens' in authenticationOptions && !!authenticationOptions.thirdPartyTokens) {
     authenticationProvider = new JwtAuthenticationProvider(
@@ -1621,7 +1620,8 @@ class IcureBasicApiImpl implements IcureBasicApi {
 
   get accessLogApi(): IccAccesslogApi {
     return (
-      this._accessLogApi ?? (this._accessLogApi = new IccAccesslogApi(this.host, this.params.headers, this.groupSpecificAuthenticationProvider, this.fetch))
+      this._accessLogApi ??
+      (this._accessLogApi = new IccAccesslogApi(this.host, this.params.headers, this.groupSpecificAuthenticationProvider, this.fetch))
     )
   }
 
@@ -1633,9 +1633,7 @@ class IcureBasicApiImpl implements IcureBasicApi {
   }
 
   get icureApi(): IccIcureApi {
-    return (
-      this._icureApi ?? (this._icureApi = new IccIcureApi(this.host, this.params.headers, this.groupSpecificAuthenticationProvider, this.fetch))
-    )
+    return this._icureApi ?? (this._icureApi = new IccIcureApi(this.host, this.params.headers, this.groupSpecificAuthenticationProvider, this.fetch))
   }
 
   get agendaApi(): IccAgendaApi {
