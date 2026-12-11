@@ -70,23 +70,6 @@ export class IccUserApi {
   }
 
   /**
-   *
-   * @summary Check token validity
-   * @param userId
-   * @param token
-   */
-  checkTokenValidity(userId: string, token: string): Promise<boolean> {
-    let _body = null
-
-    const _url = this.host + `/user/token/${encodeURIComponent(String(userId))}` + '?ts=' + new Date().getTime()
-    let headers = this.headers
-    token && (headers = headers.concat(new XHR.Header('token', token)))
-    return XHR.sendCommand('GET', _url, headers, _body, this.fetchImpl, undefined, this.authenticationProvider.getAuthService())
-      .then((doc) => JSON.parse(JSON.stringify(doc.body)))
-      .catch((err) => this.handleError(err))
-  }
-
-  /**
    * Create a user. HealthcareParty ID should be set. Email or Login have to be set. If login hasn't been set, Email will be used for Login instead.
    * @summary Create a user
    * @param body
