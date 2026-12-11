@@ -232,7 +232,7 @@ export class SmartAuthProvider implements AuthenticationProvider {
     if (newGroupId == this.groupId) return Promise.resolve(this)
     if (!matches.find((match) => match.groupId == newGroupId)) throw new Error('New group id not found in matches.')
     const switchedProvider = await this.tokenProvider.switchedGroup(newGroupId)
-    return new SmartAuthProvider(switchedProvider, this.groupId)
+    return new SmartAuthProvider(switchedProvider, newGroupId)
   }
 
   getIcureTokens(): Promise<{ token: string; refreshToken: string } | undefined> {
