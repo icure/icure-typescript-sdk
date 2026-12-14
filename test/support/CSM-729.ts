@@ -1,4 +1,4 @@
-import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../utils/test_utils'
+import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage, TestUtils, testGroupLocation } from '../utils/test_utils'
 import { CryptoPrimitives, CryptoStrategies, hex2ua, IcureApi, KeyPair, ShaVersion, ua2ab, ua2hex } from '../../icc-x-api'
 import { expect, use as chaiUse } from 'chai'
 import 'isomorphic-fetch'
@@ -110,6 +110,7 @@ describe('CSM-729', async function () {
     const { grandCredentials: parent, parentCredentials: hcp } = await createHcpHierarchyApis(env)
     // Create some data to use the original keys
     const initialApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: hcp.user, password: hcp.password },
       new TrustedKeysStrategy(
@@ -188,6 +189,7 @@ describe('CSM-729', async function () {
       keyStorage: new TestKeyStorage(),
     }
     const apiWithUntrustedKey = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: hcp.user, password: hcp.password },
       new TrustedKeysStrategy(
@@ -266,6 +268,7 @@ describe('CSM-729', async function () {
     expect(newSelfParentXDataUsedFps).to.have.members([fingerprintV2(newHcpKeySpki), fingerprintV2(newParentKeySpki)])
     // Check after reinitialization with keys already in storage the "verified" situation is unchanged.
     const apiWithUntrustedKey2 = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: hcp.user, password: hcp.password },
       new TrustedKeysStrategy([], [], { failRecoverAndVerifySelfHierarchyKeys: true }),

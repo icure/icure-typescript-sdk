@@ -8,7 +8,14 @@ import 'isomorphic-fetch'
 
 import { expect } from 'chai'
 import { MaintenanceTaskAfterDateFilter } from '../../../icc-x-api/filters/MaintenanceTaskAfterDateFilter'
-import { createNewHcpApi, getApiAndAddPrivateKeysForUser, getEnvironmentInitializer, patUsername, setLocalStorage } from '../../utils/test_utils'
+import {
+  createNewHcpApi,
+  getApiAndAddPrivateKeysForUser,
+  getEnvironmentInitializer,
+  patUsername,
+  setLocalStorage,
+  testGroupLocation,
+} from '../../utils/test_utils'
 import { TestKeyStorage, TestStorage } from '../../utils/TestStorage'
 import { TestCryptoStrategies } from '../../utils/TestCryptoStrategies'
 import { KeyPairUpdateRequest } from '../../../icc-x-api/maintenance/KeyPairUpdateRequest'
@@ -88,7 +95,7 @@ describe('Full battery of tests on crypto and keys', async function () {
     }
 
     const previousPubKey = env!.dataOwnerDetails[patUsername].publicKey
-    const api = await getApiAndAddPrivateKeysForUser(env!.iCureUrl, env!.dataOwnerDetails[patUsername])
+    const api = await getApiAndAddPrivateKeysForUser(env!, env!.dataOwnerDetails[patUsername])
     const u = await api.userApi.getCurrentUser()
 
     const delegateInfo = await createNewHcpApi(env!)
@@ -126,6 +133,7 @@ describe('Full battery of tests on crypto and keys', async function () {
     const newKey = await api.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const publicKey = ua2hex(await api.cryptoApi.primitives.RSA.exportKey(newKey.publicKey, 'spki'))
     const apiAfterNewKey = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       {
         username: env!.dataOwnerDetails[patUsername].user,
@@ -179,6 +187,7 @@ describe('Full battery of tests on crypto and keys', async function () {
     expect(updatedDataOwner.stub).to.not.be.null
 
     const apiAfterSharedBack = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       {
         username: env!.dataOwnerDetails[patUsername].user,

@@ -44,12 +44,7 @@ describe('ArrayBuffer methods', () => {
 
   describe('convertKeysFormat', () => {
     it('should manage jwk conversions for private keys gracefully', async () => {
-      const { healthcarePartyApi } = await TestApi(
-        env.iCureUrl,
-        env.dataOwnerDetails[hcp1Username].user,
-        env.dataOwnerDetails[hcp1Username].password,
-        crypto
-      )
+      const { healthcarePartyApi } = await TestApi(env!, env.dataOwnerDetails[hcp1Username].user, env.dataOwnerDetails[hcp1Username].password, crypto)
       const privKey = env.dataOwnerDetails[hcp1Username].privateKey
       const parsed = parseAsn1(new Uint8Array(hex2ua(privKey)))
 
@@ -68,12 +63,7 @@ describe('ArrayBuffer methods', () => {
     })
 
     it('should convert spki to jwk in a coherent way', async () => {
-      const { healthcarePartyApi } = await TestApi(
-        env.iCureUrl,
-        env.dataOwnerDetails[hcp1Username].user,
-        env.dataOwnerDetails[hcp1Username].password,
-        crypto
-      )
+      const { healthcarePartyApi } = await TestApi(env!, env.dataOwnerDetails[hcp1Username].user, env.dataOwnerDetails[hcp1Username].password, crypto)
       const pubKey = await healthcarePartyApi.getCurrentHealthcareParty().then((hcp) => hcp.publicKey!)
       const jwk1 = spkiToJwk(hex2ua(pubKey), ShaVersion.Sha1)
 

@@ -77,7 +77,7 @@ describe('Anonymous delegations', () => {
     )
     const pw = await masterApi.userApi.getToken(user.id!, uuid())
     return {
-      api: await TestApi(env.iCureUrl, login, pw, webcrypto as any),
+      api: await TestApi(env!, login, pw, webcrypto as any),
       userInfo: { user, pw, dataOwnerId: dataOwner.id! },
     }
   }
@@ -94,7 +94,7 @@ describe('Anonymous delegations', () => {
   async function loseKeyAndGiveAccessBack(userThatLosesKey: UserInfo, apiToGiveAccessBack: Apis, userGivingAccessBack: UserInfo): Promise<Apis> {
     const timeBeforeNewKey = new Date().getTime()
     const newKeyPair = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
-    const newApi = await TestApi(env.iCureUrl, userThatLosesKey.user.login!, userThatLosesKey.pw, webcrypto as any, newKeyPair, {
+    const newApi = await TestApi(env!, userThatLosesKey.user.login!, userThatLosesKey.pw, webcrypto as any, newKeyPair, {
       createMaintenanceTasksOnNewKey: false,
     })
     await newApi.icureMaintenanceTaskApi.createMaintenanceTasksForNewKeypair(userThatLosesKey.user, newKeyPair, [

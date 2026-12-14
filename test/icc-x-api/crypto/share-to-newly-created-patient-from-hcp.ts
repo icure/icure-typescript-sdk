@@ -8,7 +8,7 @@ import 'isomorphic-fetch'
 import { IccPatientApi } from '../../../icc-api'
 import { expect } from 'chai'
 
-import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage } from '../../utils/test_utils'
+import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage, testGroupLocation } from '../../utils/test_utils'
 import { TestKeyStorage, TestStorage } from '../../utils/TestStorage'
 import { TestCryptoStrategies } from '../../utils/TestCryptoStrategies'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
@@ -51,6 +51,7 @@ describe('Full battery of tests on crypto and keys', async function () {
     )
 
     const apiAsPatient = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       { username: newPatientUser.login!, password: 'LetMeInForReal' },
       new TestCryptoStrategies(await api.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)),

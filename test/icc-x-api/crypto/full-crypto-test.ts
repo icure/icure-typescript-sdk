@@ -11,7 +11,7 @@ import { webcrypto } from 'crypto'
 import 'isomorphic-fetch'
 
 import { expect } from 'chai'
-import { getEnvironmentInitializer, getTempEmail, isLiteTest, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import { getEnvironmentInitializer, getTempEmail, isLiteTest, setLocalStorage, TestUtils, testGroupLocation } from '../../utils/test_utils'
 import { TestApi } from '../../utils/TestApi'
 import { KeyPair } from '../../../icc-x-api/crypto/RSA'
 import { CryptoPrimitives } from '../../../icc-x-api/crypto/CryptoPrimitives'
@@ -141,6 +141,7 @@ const userDefinitions: Record<string, (user: User, password: string, pair: KeyPa
   'one available key and one lost key recoverable through transfer keys': async (user, password, originalKey) => {
     const newKey = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const apiWithOnlyNewKey = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       {
         username: user.login!,
@@ -157,6 +158,7 @@ const userDefinitions: Record<string, (user: User, password: string, pair: KeyPa
       }
     )
     const apis = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       {
         username: user.login!,
@@ -180,6 +182,7 @@ const userDefinitions: Record<string, (user: User, password: string, pair: KeyPa
   'two available keys': async (user, password, originalKey) => {
     const newKey = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const apiWithOnlyNewKey = await IcureApi.initialise(
+      testGroupLocation(env!),
       env!.iCureUrl,
       { username: user.login!, password },
       new TestCryptoStrategies(newKey),
@@ -204,26 +207,34 @@ const userDefinitions: Record<string, (user: User, password: string, pair: KeyPa
         }),
       },
     ])
-    const apis = await IcureApi.initialise(env!.iCureUrl, { username: user.login!, password }, new TestCryptoStrategies(), webcrypto as any, fetch, {
-      entryKeysFactory: storage.keyFactory,
-      keyStorage: storage.keyStorage,
-      storage: storage.storage,
-    })
+    const apis = await IcureApi.initialise(
+      testGroupLocation(env!),
+      env!.iCureUrl,
+      { username: user.login!, password },
+      new TestCryptoStrategies(),
+      webcrypto as any,
+      fetch,
+      {
+        entryKeysFactory: storage.keyFactory,
+        keyStorage: storage.keyStorage,
+        storage: storage.storage,
+      }
+    )
     return { user, apis }
   },
   'a single available key in old format': async (user, password, originalKey) => ({
     user,
-    apis: await TestApi(env.iCureUrl, user.login!, password, webcrypto as any, originalKey),
+    apis: await TestApi(env!, user.login!, password, webcrypto as any, originalKey),
   }),
   'one lost key and one available key': async (user, password) => {
     const newKeyPair = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
-    const apis = await TestApi(env.iCureUrl, user.login!, password, webcrypto as any, newKeyPair)
+    const apis = await TestApi(env!, user.login!, password, webcrypto as any, newKeyPair)
     await apis.icureMaintenanceTaskApi.createMaintenanceTasksForNewKeypair(user, newKeyPair)
     return { user, apis }
   },
   'one lost key and one upgraded available key thanks to delegate who gave access back to previous data': async (user, password) => {
     const newKeyPair = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
-    const api = await TestApi(env.iCureUrl, user.login!, password, webcrypto as any, newKeyPair)
+    const api = await TestApi(env!, user.login!, password, webcrypto as any, newKeyPair)
     await api.icureMaintenanceTaskApi.createMaintenanceTasksForNewKeypair(user, newKeyPair)
     const giveAccessBackApi = apis['givingAccessBack']
     const keyPairUpdateRequests = (
@@ -255,7 +266,7 @@ async function createPartialsForHcp(
   password: string
 ): Promise<KeyPair<CryptoKey>> {
   const key = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
-  const api1 = await TestApi(env!.iCureUrl, user.login!, password, webcrypto as any, key)
+  const api1 = await TestApi(env!, user.login!, password, webcrypto as any, key)
   await Object.entries(entityFacades).reduce(async (p, f) => {
     await p
     const type = f[0]
@@ -276,7 +287,7 @@ async function createPartialsForPatient(
   patientCreatorApis: Apis
 ): Promise<KeyPair<CryptoKey>> {
   const key = await primitives.RSA.generateKeyPair(ShaVersion.Sha256)
-  const api1 = await TestApi(env!.iCureUrl, user.login!, password, webcrypto as any, key)
+  const api1 = await TestApi(env!, user.login!, password, webcrypto as any, key)
   const pat = await patientCreatorApis.patientApi.getPatientWithUser(patientCreatorUser, user.patientId!)
   await patientCreatorApis.patientApi.shareWith(user.patientId!, pat, await patientCreatorApis.patientApi.decryptSecretIdsOf(pat), {
     requestedPermissions: FULL_WRITE,
@@ -332,8 +343,8 @@ describe('Full crypto test - Creation scenarios', async function () {
     userGivingAccessBackPassword = await userApi.getToken(userGivingAccessBack!.id!, uuid())
 
     apis = {
-      delegate: await TestApi(env.iCureUrl!, delegateUser.login!, delegateHcpPassword, webcrypto as any),
-      givingAccessBack: await TestApi(env.iCureUrl!, userGivingAccessBack.login!, userGivingAccessBackPassword, webcrypto as any),
+      delegate: await TestApi(env!, delegateUser.login!, delegateHcpPassword, webcrypto as any),
+      givingAccessBack: await TestApi(env!, userGivingAccessBack.login!, userGivingAccessBackPassword, webcrypto as any),
     }
 
     await Object.entries(userDefinitions).reduce(async (p, [login, creationProcess]) => {

@@ -26,7 +26,7 @@ import { getEnvVariables, TestVars, UserDetails } from '@icure/test-setup/types'
 import { EnvInitializer } from '@icure/test-setup/decorators'
 import 'isomorphic-fetch'
 import { createPatientUser } from '@icure/test-setup/creation'
-import { IccUserApi } from '../../icc-api'
+import { IccUserApi, LoginLocation } from '../../icc-api'
 import { Context, describe, Suite, Test } from 'mocha'
 import { Group } from '../../icc-api/model/Group'
 import { Patient } from '../../icc-api/model/Patient'
@@ -100,6 +100,20 @@ export async function getEnvironmentInitializer(): Promise<EnvInitializer> {
 }
 
 /**
+ * Login location of the users created by the test environment (in the test group).
+ */
+export function testGroupLocation(env: TestVars): LoginLocation {
+  return { groupId: env.testGroupId }
+}
+
+/**
+ * Login location of the admin user of the test environment (`env.adminLogin`), in the root group created by the bootstrap.
+ */
+export function adminLocation(): LoginLocation {
+  return { groupId: process.env.ICURE_TEST_ADMIN_GROUP_ID ?? 'xx' }
+}
+
+/**
  * A new project id, for tests creating groups: each test should use its own project.
  */
 export function newTestProjectId(): string {
@@ -108,21 +122,21 @@ export function newTestProjectId(): string {
 
 export namespace TestUtils {
   export async function initApi(envVars: TestVars, userName: string = hcp1Username, options?: IcureApiOptions): Promise<IcureApi> {
-    return await getApiAndAddPrivateKeysForUser(envVars.iCureUrl, envVars.dataOwnerDetails[userName], options)
+    return await getApiAndAddPrivateKeysForUser(envVars, envVars.dataOwnerDetails[userName], options)
   }
 
   export async function initMasterApi(envVars: TestVars, options?: IcureApiOptions): Promise<IcureApi> {
-    return await getApiAndAddPrivateKeysForUser(envVars.iCureUrl, envVars.masterHcp!, options)
+    return await getApiAndAddPrivateKeysForUser(envVars, envVars.masterHcp!, options)
   }
 }
 
-export async function getApiAndAddPrivateKeysForUser(iCureUrl: string, details: UserDetails, options?: IcureApiOptions) {
+export async function getApiAndAddPrivateKeysForUser(env: TestVars, details: UserDetails, options?: IcureApiOptions) {
   const RSA = new RSAUtilsImpl(webcrypto as any)
   const keys = {
     publicKey: await RSA.importKey('spki', ua2ab(hex2ua(details.publicKey)), ['encrypt'], ShaVersion.Sha1),
     privateKey: await RSA.importKey('pkcs8', ua2ab(hex2ua(details.privateKey)), ['decrypt'], ShaVersion.Sha1),
   }
-  return await TestApi(iCureUrl, details.user, details.password, webcrypto as any, keys, options)
+  return await TestApi(env, details.user, details.password, webcrypto as any, keys, options)
 }
 
 async function createHealthcarePartyUser(
@@ -182,6 +196,7 @@ export async function createNewHcpApi(
     },
   ])
   const api = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: credentials.user, password: credentials.password },
     new TestCryptoStrategies(),
@@ -212,6 +227,7 @@ export async function createNewPatientApi(env: TestVars): Promise<{
     },
   ])
   const api = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: credentials.user, password: credentials.password },
     new TestCryptoStrategies(),
@@ -230,7 +246,12 @@ export async function createNewKeylessApi(env: TestVars): Promise<{
   api: IcureApi
   credentials: { username: string; password: string }
 }> {
-  const initialisationApi = await IcureBasicApi.initialise(env.iCureUrl, { username: env.masterHcp!.user, password: env.masterHcp!.password }, fetch)
+  const initialisationApi = await IcureBasicApi.initialise(
+    testGroupLocation(env),
+    env.iCureUrl,
+    { username: env.masterHcp!.user, password: env.masterHcp!.password },
+    fetch
+  )
   const login = `${randomUUID()}@test.icure.com`
   const password = randomUUID()
   const patient = new Patient({
@@ -248,7 +269,7 @@ export async function createNewKeylessApi(env: TestVars): Promise<{
   await initialisationApi.patientApi.createPatient(patient)
   const credentials = { username: login, password }
   const cryptoStrategies = new KeylessCryptoStrategies()
-  const api = await IcureApi.initialise(env.iCureUrl, credentials, cryptoStrategies, webcrypto as any, fetch, {})
+  const api = await IcureApi.initialise(testGroupLocation(env), env.iCureUrl, credentials, cryptoStrategies, webcrypto as any, fetch, {})
   if (!cryptoStrategies.requestedKey) throw new Error('Illegal state: did not request key')
   return { api, credentials }
 }
@@ -303,6 +324,7 @@ export async function createHcpHierarchyApis(
     },
   ])
   const grandApi = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: grandCredentials.user, password: grandCredentials.password },
     new TestCryptoStrategies(),
@@ -326,6 +348,7 @@ export async function createHcpHierarchyApis(
     },
   ])
   const parentApi = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: parentCredentials.user, password: parentCredentials.password },
     new TestCryptoStrategies(),
@@ -359,6 +382,7 @@ export async function createHcpHierarchyApis(
     },
   ])
   const childApi = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: childCredentials.user, password: childCredentials.password },
     new TestCryptoStrategies(),
@@ -388,6 +412,7 @@ export async function createHcpHierarchyApis(
     },
   ])
   const child2Api = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: child2Credentials.user, password: child2Credentials.password },
     new TestCryptoStrategies(),
@@ -514,7 +539,7 @@ export async function createUserInMultipleGroups(env: TestVars): Promise<UserInM
   const user2Id: string = primitives.randomUuid()
   const user3Id: string = primitives.randomUuid()
   const projectId = newTestProjectId()
-  const api = await IcureBasicApi.initialise(env.iCureUrl, { username: 'john', password: 'LetMeIn' }, fetch) // pragma: allowlist secret
+  const api = await IcureBasicApi.initialise(adminLocation(), env.iCureUrl, { username: 'john', password: 'LetMeIn' }, fetch) // pragma: allowlist secret
   const group1 = await api.groupApi.createGroup(
     userGroup1Id,
     `test-group-1-${primitives.randomUuid()}`,

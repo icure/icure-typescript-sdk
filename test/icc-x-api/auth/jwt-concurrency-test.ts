@@ -1,6 +1,6 @@
 import 'isomorphic-fetch'
 import { before } from 'mocha'
-import { getEnvironmentInitializer, hcp1Username, setLocalStorage } from '../../utils/test_utils'
+import { getEnvironmentInitializer, hcp1Username, setLocalStorage, testGroupLocation } from '../../utils/test_utils'
 import { TestApi } from '../../utils/TestApi'
 import { IccUserXApi } from '../../../icc-x-api'
 import { webcrypto } from 'crypto'
@@ -27,7 +27,7 @@ describe('Jwt authentication concurrency test', () => {
 
   it('Can login simultaneously with the same user', async () => {
     const api = await TestApi(
-      env.iCureUrl,
+      env!,
       env.dataOwnerDetails[hcp1Username].user,
       env.dataOwnerDetails[hcp1Username].password,
       webcrypto as unknown as Crypto
@@ -44,7 +44,7 @@ describe('Jwt authentication concurrency test', () => {
 
   it('After logging in, can make requests asynchronously', async () => {
     const api = await TestApi(
-      env.iCureUrl,
+      env!,
       env.dataOwnerDetails[hcp1Username].user,
       env.dataOwnerDetails[hcp1Username].password,
       webcrypto as unknown as Crypto
@@ -67,7 +67,7 @@ describe('Jwt authentication concurrency test', () => {
       this.skip()
     }
     const api = await TestApi(
-      env.iCureUrl,
+      env!,
       env.dataOwnerDetails[hcp1Username].user,
       env.dataOwnerDetails[hcp1Username].password,
       webcrypto as unknown as Crypto
@@ -100,7 +100,12 @@ describe('Jwt authentication concurrency test', () => {
 
   it('Can instantiate a user-x-api with JWT provider and make requests', async () => {
     const authApi = new IccAuthApi(env.iCureUrl, {})
-    const provider = new JwtAuthenticationProvider(authApi, env.dataOwnerDetails[hcp1Username].user, env.dataOwnerDetails[hcp1Username].password)
+    const provider = new JwtAuthenticationProvider(
+      authApi,
+      testGroupLocation(env),
+      env.dataOwnerDetails[hcp1Username].user,
+      env.dataOwnerDetails[hcp1Username].password
+    )
     const xUserApi = new IccUserXApi(env.iCureUrl, {}, provider, null as any)
 
     const users = await Promise.all(
@@ -114,7 +119,7 @@ describe('Jwt authentication concurrency test', () => {
 
     const tokens = await provider.getIcureTokens()
     expect(tokens).to.not.be.undefined
-    const tokenOnlyProvider = new JwtAuthenticationProvider(authApi, undefined, undefined, undefined, tokens)
+    const tokenOnlyProvider = new JwtAuthenticationProvider(authApi, testGroupLocation(env), undefined, undefined, undefined, tokens)
     const xUserApiTokenOnly = new IccUserXApi(env.iCureUrl, {}, tokenOnlyProvider, null as any)
 
     const usersTokenOnly = await Promise.all(

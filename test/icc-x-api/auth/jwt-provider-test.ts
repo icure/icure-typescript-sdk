@@ -1,4 +1,6 @@
-import { IccAuthApi } from '../../../icc-api'
+import { IccAuthApi, LoginLocation, LoginOptions } from '../../../icc-api'
+import { UserGroup } from '../../../icc-api/model/UserGroup'
+import { JwtAuthenticationProvider } from '../../../icc-x-api/auth/AuthenticationProvider'
 import { LoginCredentials } from '../../../icc-api/model/LoginCredentials'
 import { AuthenticationResponse } from '../../../icc-api/model/AuthenticationResponse'
 import { b2a } from '../../../icc-api/model/ModelHelper'
@@ -22,20 +24,24 @@ describe('JWT provider resiliency test', () => {
     return `refreshJwt.${b2a(JSON.stringify({ exp: new Date().getTime() * 10 }))}.${Math.floor(100000 + Math.random() * 900000)}`
   }
 
+  const fakeLoginLocation: LoginLocation = { projectId: 'fake-project' }
+
   class FakeAuthApi extends IccAuthApi {
     refreshException: Error | undefined | null
     loginException: Error | undefined | null
     jwt = `jwt.${b2a(JSON.stringify({ exp: 1000 }))}.signature`
+    loginCalls: { username?: string; thirdParty?: string; options: LoginOptions }[] = []
     refreshJwt = `refreshJwt.${b2a(JSON.stringify({ exp: new Date().getTime() * 10 }))}.signature`
 
     constructor() {
       super('', {})
     }
 
-    login(body?: LoginCredentials): Promise<AuthenticationResponse> {
+    login(body: LoginCredentials, options: LoginOptions): Promise<AuthenticationResponse> {
       if (!!this.loginException) {
         throw this.loginException
       }
+      this.loginCalls.push({ username: body.username, options })
 
       this.jwt = generateJwt()
       this.refreshJwt = generateRefreshJwt()
@@ -45,6 +51,18 @@ describe('JWT provider resiliency test', () => {
           refreshToken: this.refreshJwt,
         })
       )
+    }
+
+    loginWithThirdPartyToken(thirdParty: string, token: string, options: LoginOptions): Promise<AuthenticationResponse> {
+      this.loginCalls.push({ thirdParty, options })
+      this.jwt = generateJwt()
+      this.refreshJwt = generateRefreshJwt()
+      return Promise.resolve(new AuthenticationResponse({ token: this.jwt, refreshToken: this.refreshJwt }))
+    }
+
+    switchGroup(refreshJWT: string, groupId: string): Promise<AuthenticationResponse> {
+      // Forces a new login after a switch
+      return Promise.reject(new XHRError('', '', 500, 'Unsupported', new Headers()))
     }
 
     refreshAuthenticationJWT(refreshJWT: string): Promise<AuthenticationResponse> {
@@ -81,7 +99,7 @@ describe('JWT provider resiliency test', () => {
     ]
     for (const e of errors) {
       const fakeAuthApi = new FakeAuthApi()
-      const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined)
+      const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined, fakeLoginLocation)
 
       fakeAuthApi.loginException = e
       await expectThrowOnGetHeaders(authService)
@@ -94,7 +112,7 @@ describe('JWT provider resiliency test', () => {
 
   async function jwtBridgedTest(error: Error, loginAfterError: boolean) {
     const fakeAuthApi = new FakeAuthApi()
-    const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined)
+    const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined, fakeLoginLocation)
 
     fakeAuthApi.refreshException = null
     const firstHeader = await authService.getAuthHeaders()
@@ -162,7 +180,7 @@ describe('JWT provider resiliency test', () => {
 
   it('A JwtBridgedAuthService supports the jwtGetter', async () => {
     const fakeAuthApi = new FakeAuthApi()
-    const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined) as AuthService
+    const authService = new JwtBridgedAuthService(fakeAuthApi, 'username', 'password', {}, undefined, fakeLoginLocation) as AuthService
     expect(authService.jwtGetter).not.to.be.undefined
 
     if (!!authService.jwtGetter) {
@@ -188,11 +206,16 @@ describe('JWT provider resiliency test', () => {
 
   it('A SmartAuthService supports the jwtGetter', async () => {
     const authApi = new FakeAuthApi()
-    const authProvider = await SmartAuthProvider.initialise(authApi, 'username', {
-      getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-        return { value: 'wrong', secretType: AuthSecretType.LONG_LIVED_TOKEN } // pragma: allowlist secret
+    const authProvider = await SmartAuthProvider.initialise(
+      authApi,
+      'username',
+      {
+        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+          return { value: 'wrong', secretType: AuthSecretType.LONG_LIVED_TOKEN } // pragma: allowlist secret
+        },
       },
-    })
+      fakeLoginLocation
+    )
     const service = authProvider.getAuthService()
 
     expect(service.jwtGetter).not.to.be.undefined
@@ -224,7 +247,8 @@ describe('JWT provider resiliency test', () => {
         'username',
         'password',
         {},
-        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() }
+        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() },
+        fakeLoginLocation
       )
       const headers = await authService.getAuthHeaders()
       expect(headers[0].data).to.not.equal(`Bearer ${initialJwt}`)
@@ -244,7 +268,8 @@ describe('JWT provider resiliency test', () => {
         'username',
         'password',
         {},
-        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() }
+        { authJwt: initialJwt, refreshJwt: generateRefreshJwt() },
+        fakeLoginLocation
       )
       const headers = await authService.getAuthHeaders()
       expect(headers[0].data).to.equal(`Bearer ${initialJwt}`)
@@ -276,6 +301,7 @@ describe('JWT provider resiliency test', () => {
             : { value: shortLivedToken, secretType: AuthSecretType.SHORT_LIVED_TOKEN }
         },
       },
+      fakeLoginLocation,
       { initialAuthToken: jwtExpiringIn(3600), initialRefreshToken: jwtExpiringIn(86400), debugLog: false }
     )
     // Simulate a request that got a 401 asking for a higher auth class, as XHR.sendCommand does.
@@ -290,5 +316,84 @@ describe('JWT provider resiliency test', () => {
     expect(askedSecretTypes[1]).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
     const tac = JSON.parse(Buffer.from(headers[0].data.substring('Bearer '.length).split('.')[1], 'base64').toString())['tac']
     expect(tac).to.equal(shortLivedTokenAuthClass)
+  })
+
+  describe('Login location', () => {
+    const matches = [new UserGroup({ groupId: 'g1', userId: 'u1' }), new UserGroup({ groupId: 'g2', userId: 'u2' })]
+
+    it('JwtAuthenticationProvider - a group id location follows a group switch', async () => {
+      const authApi = new FakeAuthApi()
+      const provider = new JwtAuthenticationProvider(authApi, { groupId: 'g1' }, 'username', 'password')
+      await provider.getAuthService().getAuthHeaders()
+      const switched = await provider.switchGroup('g2', matches)
+      await switched.getAuthService().getAuthHeaders()
+      expect(authApi.loginCalls).to.deep.equal([
+        { username: 'username', options: { groupId: 'g1' } },
+        { username: 'g2/u2', options: { groupId: 'g2' } },
+      ])
+    })
+
+    it('JwtAuthenticationProvider - a project id location is kept on a group switch', async () => {
+      const authApi = new FakeAuthApi()
+      const provider = new JwtAuthenticationProvider(authApi, { projectId: 'p' }, 'username', 'password')
+      await provider.getAuthService().getAuthHeaders()
+      const switched = await provider.switchGroup('g2', matches)
+      await switched.getAuthService().getAuthHeaders()
+      expect(authApi.loginCalls).to.deep.equal([
+        { username: 'username', options: { projectId: 'p' } },
+        { username: 'g2/u2', options: { projectId: 'p' } },
+      ])
+    })
+
+    it('JwtBridgedAuthService - third party logins use the login location', async () => {
+      const authApi = new FakeAuthApi()
+      const service = new JwtBridgedAuthService(authApi, undefined, undefined, { google: 'token' }, undefined, { projectId: 'p' })
+      await service.getAuthHeaders()
+      expect(authApi.loginCalls).to.deep.equal([{ thirdParty: 'google', options: { projectId: 'p' } }])
+    })
+
+    const passwordProvider = {
+      getSecret: async (): Promise<AuthSecretDetails> => ({ value: 'password', secretType: AuthSecretType.PASSWORD }), // pragma: allowlist secret
+    }
+
+    it('SmartAuthProvider - sends the project id with the login group id, and the new group after a switch', async () => {
+      const authApi = new FakeAuthApi()
+      const provider = await SmartAuthProvider.initialise(
+        authApi,
+        'username',
+        passwordProvider,
+        { projectId: 'p' },
+        { loginGroupId: 'g1', debugLog: false }
+      )
+      await provider.getAuthService().getAuthHeaders()
+      const switched = await provider.switchGroup('g2', matches)
+      await switched.getAuthService().getAuthHeaders()
+      expect(authApi.loginCalls).to.deep.equal([
+        { username: 'username', options: { projectId: 'p', groupId: 'g1' } },
+        { username: 'username', options: { projectId: 'p', groupId: 'g2' } },
+      ])
+    })
+
+    it('SmartAuthProvider - a group id location follows a group switch', async () => {
+      const authApi = new FakeAuthApi()
+      const provider = await SmartAuthProvider.initialise(authApi, 'username', passwordProvider, { groupId: 'g1' }, { debugLog: false })
+      await provider.getAuthService().getAuthHeaders()
+      const switched = await provider.switchGroup('g2', matches)
+      await switched.getAuthService().getAuthHeaders()
+      expect(authApi.loginCalls).to.deep.equal([
+        { username: 'username', options: { groupId: 'g1' } },
+        { username: 'username', options: { groupId: 'g2' } },
+      ])
+    })
+
+    it('SmartAuthProvider - rejects a login group id different from the group id location', async () => {
+      let error: Error | undefined
+      try {
+        await SmartAuthProvider.initialise(new FakeAuthApi(), 'username', passwordProvider, { groupId: 'g1' }, { loginGroupId: 'g2' })
+      } catch (e) {
+        error = e as Error
+      }
+      expect(error).to.not.be.undefined
+    })
   })
 })

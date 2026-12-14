@@ -1,4 +1,12 @@
-import { createNewHcpApi, getEnvironmentInitializer, hcp1Username, itNoLite, setLocalStorage, TestUtils } from '../utils/test_utils'
+import {
+  createNewHcpApi,
+  getEnvironmentInitializer,
+  hcp1Username,
+  itNoLite,
+  setLocalStorage,
+  TestUtils,
+  testGroupLocation,
+} from '../utils/test_utils'
 import { before } from 'mocha'
 import { crypto } from '../../node-compat'
 import { TestApi } from '../utils/TestApi'
@@ -31,7 +39,7 @@ describe('icc-x-user-api Tests', () => {
 
   it('Can instantiate an API and get the current user', async () => {
     // Given
-    const api = await TestApi(env.iCureUrl, env.dataOwnerDetails[hcp1Username].user, env.dataOwnerDetails[hcp1Username].password, crypto)
+    const api = await TestApi(env!, env.dataOwnerDetails[hcp1Username].user, env.dataOwnerDetails[hcp1Username].password, crypto)
     await api.userApi.getCurrentUser()
   })
 
@@ -75,18 +83,23 @@ describe('icc-x-user-api Tests', () => {
       })
       let longLivedTokenRequested = false
       let shortLivedTokenRequested = false
-      const authProvider = await SmartAuthProvider.initialise(authApi, credentials.user, {
-        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-          if (acceptedSecrets.includes(AuthSecretType.LONG_LIVED_TOKEN)) {
-            longLivedTokenRequested = true
-            return { value: userToken, secretType: AuthSecretType.LONG_LIVED_TOKEN }
-          } else if (acceptedSecrets.includes(AuthSecretType.SHORT_LIVED_TOKEN)) {
-            shortLivedTokenRequested = true
-            await masterApi.userApi.getToken(userWithLongToken.id!, 'tmp', 300, '123456')
-            return { value: '123456', secretType: AuthSecretType.SHORT_LIVED_TOKEN }
-          } else assert.fail('Should request LONG_LIVED_TOKEN or SHORT_LIVED_TOKEN')
+      const authProvider = await SmartAuthProvider.initialise(
+        authApi,
+        credentials.user,
+        {
+          getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+            if (acceptedSecrets.includes(AuthSecretType.LONG_LIVED_TOKEN)) {
+              longLivedTokenRequested = true
+              return { value: userToken, secretType: AuthSecretType.LONG_LIVED_TOKEN }
+            } else if (acceptedSecrets.includes(AuthSecretType.SHORT_LIVED_TOKEN)) {
+              shortLivedTokenRequested = true
+              await masterApi.userApi.getToken(userWithLongToken.id!, 'tmp', 300, '123456')
+              return { value: '123456', secretType: AuthSecretType.SHORT_LIVED_TOKEN }
+            } else assert.fail('Should request LONG_LIVED_TOKEN or SHORT_LIVED_TOKEN')
+          },
         },
-      })
+        testGroupLocation(env)
+      )
       const userApi = userApiWithProvider(authProvider)
       expect((await userApi.getCurrentUser()).rev).to.equal(userWithLongToken.rev)
       expect(longLivedTokenRequested).to.be.true

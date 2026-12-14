@@ -1,7 +1,7 @@
 import 'isomorphic-fetch'
 
 import { before } from 'mocha'
-import { createNewHcpApi, createNewKeylessApi, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../utils/test_utils'
+import { createNewHcpApi, createNewKeylessApi, getEnvironmentInitializer, setLocalStorage, TestUtils, testGroupLocation } from '../utils/test_utils'
 import { IcureApi, SecretIdUseOption, ShaVersion } from '../../icc-x-api'
 import { webcrypto } from 'crypto'
 import { expect } from 'chai'
@@ -70,7 +70,15 @@ describe('Keyless api Tests', () => {
   it('Keyless api should allow retrieval in new instance after exchange data injection', async () => {
     const { patientCredentials, patientUser, patient, exchangeData, createdCalendarItem } = await initializeTestData()
 
-    const newPatientApi = await IcureApi.initialise(env.iCureUrl, patientCredentials, new KeylessCryptoStrategies(), webcrypto as any, fetch, {})
+    const newPatientApi = await IcureApi.initialise(
+      testGroupLocation(env),
+      env.iCureUrl,
+      patientCredentials,
+      new KeylessCryptoStrategies(),
+      webcrypto as any,
+      fetch,
+      {}
+    )
     await newPatientApi.calendarItemApi.getCalendarItemWithUser(patientUser, createdCalendarItem.id).then(
       () => {
         throw new Error('Get before injection for anonymous user should not work')
@@ -91,6 +99,7 @@ describe('Keyless api Tests', () => {
     const keyStorage = new TestKeyStorage()
     const newKey = await patientApi.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const newPatientApiWithKeyAndInjected = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       patientCredentials,
       new TestCryptoStrategies(newKey),
@@ -108,9 +117,17 @@ describe('Keyless api Tests', () => {
       (await newPatientApiWithKeyAndInjected.cryptoApi.exchangeData.getOrCreateEncryptionDataTo(hcpDetails.dataOwnerId)).exchangeData.id ==
         exchangeData.exchangeDataId
     ).to.be.false
-    const newPatientApiWithKey = await IcureApi.initialise(env.iCureUrl, patientCredentials, new TestCryptoStrategies(), webcrypto as any, fetch, {
-      keyStorage,
-    })
+    const newPatientApiWithKey = await IcureApi.initialise(
+      testGroupLocation(env),
+      env.iCureUrl,
+      patientCredentials,
+      new TestCryptoStrategies(),
+      webcrypto as any,
+      fetch,
+      {
+        keyStorage,
+      }
+    )
     const retrievedByNewApi: CalendarItem = await newPatientApiWithKey.calendarItemApi.getCalendarItemWithUser(patientUser, createdCalendarItem.id)
     expect(retrievedByNewApi.title).to.equal(calendarItemTitle)
     expect(await newPatientApiWithKey.calendarItemApi.decryptPatientIdOf(retrievedByNewApi)).to.have.members([patient.id])
@@ -126,6 +143,7 @@ describe('Keyless api Tests', () => {
     const keyStorage = new TestKeyStorage()
     const newKey = await patientApi.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const newPatientApiWithKeyAndInjected = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       patientCredentials,
       new TestCryptoStrategies(newKey),
@@ -143,9 +161,17 @@ describe('Keyless api Tests', () => {
       (await newPatientApiWithKeyAndInjected.cryptoApi.exchangeData.getOrCreateEncryptionDataTo(hcpDetails.dataOwnerId)).exchangeData.id ==
         exchangeData.exchangeDataId
     ).to.be.true
-    const newPatientApiWithKey = await IcureApi.initialise(env.iCureUrl, patientCredentials, new TestCryptoStrategies(), webcrypto as any, fetch, {
-      keyStorage,
-    })
+    const newPatientApiWithKey = await IcureApi.initialise(
+      testGroupLocation(env),
+      env.iCureUrl,
+      patientCredentials,
+      new TestCryptoStrategies(),
+      webcrypto as any,
+      fetch,
+      {
+        keyStorage,
+      }
+    )
     expect(
       (await newPatientApiWithKey.cryptoApi.exchangeData.getOrCreateEncryptionDataTo(hcpDetails.dataOwnerId)).exchangeData.id ==
         exchangeData.exchangeDataId

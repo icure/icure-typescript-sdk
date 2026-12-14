@@ -1,7 +1,7 @@
 import { AuthenticationProvider } from './AuthenticationProvider'
 import { UserGroup } from '../../icc-api/model/UserGroup'
 import { AuthService } from './AuthService'
-import { DigitalIdProvider, IccAuthApi, OAuthThirdParty } from '../../icc-api'
+import { DigitalIdProvider, IccAuthApi, LoginLocation, LoginLockedError, LoginOptions, OAuthThirdParty } from '../../icc-api'
 import { XHR } from '../../icc-api/api/XHR'
 import XHRError = XHR.XHRError
 import { decodeJwtClaims, isJwtInvalidOrExpired } from './JwtUtils'
@@ -44,11 +44,22 @@ export interface AuthSecretProvider {
    * method is called for a given operation, but it may contain multiple elements if the SDK has already called this method multiple times because the
    * previously returned secrets were not valid. The first element is the first secret that was attempted, and the last element is the most recently
    * attempted.
+   * Secrets refused because the login was locked are not included: they may be valid (see `lastAttemptLocked`).
    * @param isUpgradeRequest specifies if the secret was requested to upgrade an existing and valid jwt.
+   * @param lastAttemptLocked true if the last secret attempted was refused because the login of the user is temporarily locked after too many
+   * authentication failures. While locked, every {@link AuthSecretType.PASSWORD}, {@link AuthSecretType.LONG_LIVED_TOKEN},
+   * {@link AuthSecretType.SHORT_LIVED_TOKEN} or {@link AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN} is refused, even if valid: you can either
+   * wait and retry later, or use another kind of secret if accepted (e.g. {@link AuthSecretType.DIGITAL_ID} or
+   * {@link AuthSecretType.EXTERNAL_AUTHENTICATION}), which is not affected by the lock.
    * @return a promise that resolves with the secret and the secret type to use for authentication. If the promise rejects then the ongoing SDK
    * operation will fail without being re-attempted.
    */
-  getSecret(acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[], isUpgradeRequest: boolean): Promise<AuthSecretDetails>
+  getSecret(
+    acceptedSecrets: AuthSecretType[],
+    previousAttempts: AuthSecretDetails[],
+    isUpgradeRequest: boolean,
+    lastAttemptLocked: boolean
+  ): Promise<AuthSecretDetails>
 }
 
 // We may want to add some onSuccess callback in future or similar
@@ -135,12 +146,16 @@ export class SmartAuthProvider implements AuthenticationProvider {
    * @param authApi an "anonymous" {@link IccAuthApi} to use for authentication.
    * @param login
    * @param secretProvider
+   * @param loginLocation where to login, see {@link LoginLocation}. With a group id, the provider starts in that group.
    * @param props optional initialisation properties.
+   * - loginGroupId: the group to prefer on login, and where the provider starts. Useful with a project id location; with a group id location it
+   *   must be the same group.
    */
   static async initialise(
     authApi: IccAuthApi,
     login: string | undefined,
     secretProvider: AuthSecretProvider,
+    loginLocation: LoginLocation,
     props: {
       initialSecret?: SmartAuthProviderInitialSecret
       initialAuthToken?: string
@@ -152,6 +167,11 @@ export class SmartAuthProvider implements AuthenticationProvider {
     let initialSecret: CachedSecretType | undefined = undefined
     let initialAuthToken: string | undefined = props.initialAuthToken
     let initialRefreshToken: string | undefined = props.initialRefreshToken
+    if ('groupId' in loginLocation && props.loginGroupId != undefined && props.loginGroupId !== loginLocation.groupId) {
+      throw new Error(`The loginGroupId (${props.loginGroupId}) differs from the group id of the login location (${loginLocation.groupId}).`)
+    }
+    const loginGroupId = props.loginGroupId ?? ('groupId' in loginLocation ? loginLocation.groupId : undefined)
+    const loginOptions: LoginOptions = loginGroupId != undefined ? { ...loginLocation, groupId: loginGroupId } : loginLocation
     if (props.initialSecret) {
       if ('password' in props.initialSecret) {
         if (login == undefined) throw new Error('To use a password initial secret you must provide a login identifier')
@@ -168,11 +188,7 @@ export class SmartAuthProvider implements AuthenticationProvider {
           }
         } else {
           try {
-            const authResponse = await authApi.loginWithThirdPartyToken(
-              props.initialSecret.oauthType,
-              props.initialSecret.oauthToken,
-              props.loginGroupId
-            )
+            const authResponse = await authApi.loginWithThirdPartyToken(props.initialSecret.oauthType, props.initialSecret.oauthToken, loginOptions)
             if (authResponse.token != undefined && authResponse.refreshToken != undefined) {
               initialAuthToken = authResponse.token
               initialRefreshToken = authResponse.refreshToken
@@ -183,11 +199,7 @@ export class SmartAuthProvider implements AuthenticationProvider {
         }
       } else if ('digitalIdToken' in props.initialSecret) {
         try {
-          const authResponse = await authApi.loginWithThirdPartyToken(
-            props.initialSecret.provider,
-            props.initialSecret.digitalIdToken,
-            props.loginGroupId
-          )
+          const authResponse = await authApi.loginWithThirdPartyToken(props.initialSecret.provider, props.initialSecret.digitalIdToken, loginOptions)
           if (authResponse.token != undefined && authResponse.refreshToken != undefined) {
             initialAuthToken = authResponse.token
             initialRefreshToken = authResponse.refreshToken
@@ -210,15 +222,16 @@ export class SmartAuthProvider implements AuthenticationProvider {
     return new SmartAuthProvider(
       new TokenProvider(
         login,
-        props.loginGroupId,
+        loginGroupId,
         initialSecret,
         initialAuthToken,
         initialRefreshToken,
         authApi,
         secretProvider,
-        props.debugLog != undefined ? props.debugLog : true
+        props.debugLog != undefined ? props.debugLog : true,
+        loginLocation
       ),
-      props.loginGroupId
+      loginGroupId
     )
   }
 
@@ -265,7 +278,8 @@ class TokenProvider {
     private cachedRefreshToken: string | undefined,
     private readonly authApi: IccAuthApi,
     private readonly authSecretProvider: AuthSecretProvider,
-    private readonly debugLog: boolean
+    private readonly debugLog: boolean,
+    private readonly loginLocation: LoginLocation
   ) {}
 
   private debugCacheInfo(): String {
@@ -330,7 +344,11 @@ class TokenProvider {
         return this.askTotpAndGetToken(this.currentLongLivedSecret.value, minimumAuthenticationClassLevel)
       } else {
         if (this.debugLog) console.log('New token using cached secret failed')
-        return this.askSecretAndGetToken(minimumAuthenticationClassLevel, true)
+        return this.askSecretAndGetToken(
+          minimumAuthenticationClassLevel,
+          true,
+          resultWithCachedSecret.failure === DoGetTokenResultFailureReason.LOCKED
+        )
       }
     } else {
       if (this.debugLog) console.log('No cached credentials of correct auth class found')
@@ -340,7 +358,8 @@ class TokenProvider {
 
   private async askSecretAndGetToken(
     minimumAuthenticationClassLevel: number,
-    passwordIsValidAs2fa: boolean
+    passwordIsValidAs2fa: boolean,
+    initialAttemptLocked: boolean = false
   ): Promise<{ token: string; refreshToken: string }> {
     const acceptedSecrets = [
       minimumAuthenticationClassLevel <= ServerAuthenticationClass.LONG_LIVED_TOKEN && this.login != undefined
@@ -361,13 +380,21 @@ class TokenProvider {
     if (!acceptedSecrets.length)
       throw new Error('Internal error: no secret type is accepted for this request. Group may be misconfigured, or client may be outdated.')
     const attempts: AuthSecretDetails[] = []
+    let lastAttemptLocked = initialAttemptLocked
     if (this.debugLog) console.log(`Asking for secret and getting token for auth class ${minimumAuthenticationClassLevel} ${this.debugCacheInfo()}`)
     while (true) {
-      const secretDetails = await this.authSecretProvider.getSecret([...acceptedSecrets], attempts, minimumAuthenticationClassLevel > 0)
+      const secretDetails = await this.authSecretProvider.getSecret(
+        [...acceptedSecrets],
+        [...attempts],
+        minimumAuthenticationClassLevel > 0,
+        lastAttemptLocked
+      )
       if (!acceptedSecrets.includes(secretDetails.secretType))
         throw new Error(`Accepted secret types are ${JSON.stringify(acceptedSecrets)}, but got a secret of type ${secretDetails.secretType}.`)
-      attempts.push(secretDetails)
       const result = await this.doGetTokenWithSecret({ new: secretDetails }, minimumAuthenticationClassLevel)
+      lastAttemptLocked = 'failure' in result && result.failure === DoGetTokenResultFailureReason.LOCKED
+      // A locked secret was not judged, it may be valid
+      if (!lastAttemptLocked) attempts.push(secretDetails)
       if ('success' in result) {
         this.updateCachedSecret(secretDetails)
         return result.success
@@ -386,19 +413,27 @@ class TokenProvider {
         "Internal error: asking for totp to login but minimumAuthenticationClassLevel is higher than TWO_FACTOR_AUTHENTICATION's level."
       )
     const attempts: AuthSecretDetails[] = []
+    let lastAttemptLocked = false
     while (true) {
-      const details = await this.authSecretProvider.getSecret([AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN], attempts, false)
+      const details = await this.authSecretProvider.getSecret(
+        [AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN],
+        [...attempts],
+        false,
+        lastAttemptLocked
+      )
       if (details.secretType != AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
         throw new Error(`Was expecting a 2fa token but got a secret of type ${details.secretType}.`)
-      attempts.push(details)
       const result = await this.doGetTokenWithSecret(
         { new: { value: `${password}|${details.value}`, secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN } },
         minimumAuthenticationClassLevel
       )
+      lastAttemptLocked = 'failure' in result && result.failure === DoGetTokenResultFailureReason.LOCKED
+      // A locked 2fa token was not judged, it may be valid
+      if (!lastAttemptLocked) attempts.push(details)
       if ('success' in result) {
         this.updateCachedSecret({ value: password, secretType: AuthSecretType.PASSWORD })
         return result.success
-      } else if (result.failure != DoGetTokenResultFailureReason.INVALID_2FA) {
+      } else if (result.failure != DoGetTokenResultFailureReason.INVALID_2FA && result.failure != DoGetTokenResultFailureReason.LOCKED) {
         throw new Error(`Unexpected error while trying to login with (previously) valid password and 2fa token ${result.failure}.`)
       } // else retry
     }
@@ -412,20 +447,20 @@ class TokenProvider {
     if ('cached' in secretDetails) {
       const secret = secretDetails.cached
       if ('oauthType' in secret && !!secret.oauthType) {
-        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.oauthType, secret.value, this.groupId)
+        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.oauthType, secret.value, this.getLoginOptions())
       } else {
-        authResultPromise = this.authApi.login({ username: this.login, password: secret.value }, this.groupId)
+        authResultPromise = this.authApi.login({ username: this.login, password: secret.value }, this.getLoginOptions())
       }
     } else {
       const secret = secretDetails.new
       if (secret.secretType == AuthSecretType.DIGITAL_ID) {
-        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.provider, secret.value, this.groupId)
+        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.provider, secret.value, this.getLoginOptions())
       } else if (secret.secretType == AuthSecretType.EXTERNAL_AUTHENTICATION) {
-        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.oauthType, secret.value, this.groupId)
+        authResultPromise = this.authApi.loginWithThirdPartyToken(secret.oauthType, secret.value, this.getLoginOptions())
       } else if (secret.secretType == AuthSecretType.ICURE_CLOUD) {
         authResultPromise = this.authApi.loginWithCloudToken(secret.issuer, secret.value)
       } else {
-        authResultPromise = this.authApi.login({ username: this.login, password: secret.value }, this.groupId)
+        authResultPromise = this.authApi.login({ username: this.login, password: secret.value }, this.getLoginOptions())
       }
     }
     return authResultPromise.then(
@@ -447,7 +482,10 @@ class TokenProvider {
       },
       (error) => {
         if (!(error instanceof XHRError)) throw error
-        if (error.statusCode == 401 || error.statusCode == 412) {
+        if (error instanceof LoginLockedError) {
+          // Too many authentication failures (429): any secret of a login with username is refused until the lock ends
+          return { failure: DoGetTokenResultFailureReason.LOCKED }
+        } else if (error.statusCode == 401 || error.statusCode == 412) {
           // Password is wrong (401) or unacceptable (e.g. too short, 412)
           return { failure: DoGetTokenResultFailureReason.INVALID_PW_OR_TOKEN }
         } else if (error.statusCode == 406) {
@@ -459,6 +497,13 @@ class TokenProvider {
         } else throw error
       }
     )
+  }
+
+  /**
+   * The login location, with the current group (after a group switch) as preferred group.
+   */
+  private getLoginOptions(): LoginOptions {
+    return this.groupId != undefined ? { ...this.loginLocation, groupId: this.groupId } : this.loginLocation
   }
 
   async switchedGroup(newGroupId: string): Promise<TokenProvider> {
@@ -480,7 +525,8 @@ class TokenProvider {
       groupSwitchedTokens.refreshToken,
       this.authApi,
       this.authSecretProvider,
-      this.debugLog
+      this.debugLog,
+      this.loginLocation
     )
   }
 
@@ -510,6 +556,7 @@ enum DoGetTokenResultFailureReason {
   INVALID_2FA,
   INVALID_PW_OR_TOKEN,
   INVALID_AUTH_CLASS_LEVEL,
+  LOCKED,
 }
 enum RetrievedTokenType {
   CACHED,

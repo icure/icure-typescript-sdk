@@ -1,4 +1,12 @@
-import { createNewHcpApi, getEnvironmentInitializer, getTempEmail, isLiteTest, setLocalStorage, TestUtils } from '../utils/test_utils'
+import {
+  createNewHcpApi,
+  getEnvironmentInitializer,
+  getTempEmail,
+  isLiteTest,
+  setLocalStorage,
+  TestUtils,
+  testGroupLocation,
+} from '../utils/test_utils'
 import { before } from 'mocha'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { CryptoPrimitives, IcureApi, KeyPair, sleep } from '../../icc-x-api'
@@ -60,6 +68,7 @@ describe('Recovery api use scenarios', () => {
     const recoveryKey = await hcp.api.recoveryApi.createExchangeDataRecoveryInfo(patientId)
     const sharedHealthData = await hcp.api.healthcareElementApi.shareWith(patientId, healthData)
     const patientApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: patientMail, password: patientPassword },
       {
@@ -140,6 +149,7 @@ describe('Recovery api use scenarios', () => {
     const recoveryKey = await hcp.api.recoveryApi.createRecoveryInfoForAvailableKeyPairs()
     let recoverAndVerifiedCalled = false
     const recoveredApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: hcp.credentials.user, password: hcp.credentials.password },
       {

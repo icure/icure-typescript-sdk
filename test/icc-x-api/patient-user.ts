@@ -62,7 +62,7 @@ describe('Patient', () => {
     await rawPatientApi.modifyPatient(new Patient({ ...patient, publicKey: publicKeyHex }))
 
     // TODO some of these operations may be forbidden by the backend in future versions...
-    const { userApi, patientApi, cryptoApi } = await TestApi(env.iCureUrl, tmpUser.id!, pwd!, crypto, keyPair)
+    const { userApi, patientApi, cryptoApi } = await TestApi(env!, tmpUser.id!, pwd!, crypto, keyPair)
     const user = await userApi.getCurrentUser()
     let me: Patient = await patientApi.getPatientWithUser(user, user.patientId!)
     const mySecretIds = await patientApi.decryptSecretIdsOf(me)

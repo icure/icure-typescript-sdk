@@ -1,5 +1,5 @@
 import 'isomorphic-fetch'
-import { getEnvironmentInitializer, hcp1Username, setLocalStorage } from '../utils/test_utils'
+import { getEnvironmentInitializer, hcp1Username, setLocalStorage, testGroupLocation } from '../utils/test_utils'
 import { before } from 'mocha'
 import { NoAuthenticationProvider } from '../../icc-x-api/auth/AuthenticationProvider'
 import { IccAuthApi } from '../../icc-api'
@@ -23,7 +23,7 @@ describe('icc-auth-api Tests', () => {
     const username = env.dataOwnerDetails[hcp1Username].user
     const password = env.dataOwnerDetails[hcp1Username].password
 
-    const { authApi } = await TestApi(env!.iCureUrl, username, password, crypto)
+    const { authApi } = await TestApi(env!, username, password, crypto)
 
     await authApi.logout()
   })
@@ -35,6 +35,7 @@ describe('icc-auth-api Tests', () => {
 
     const authenticationProvider = new JwtAuthenticationProvider(
       new IccAuthApi(env.iCureUrl, {}, new NoAuthenticationProvider(), fetch),
+      testGroupLocation(env),
       username,
       password
     )

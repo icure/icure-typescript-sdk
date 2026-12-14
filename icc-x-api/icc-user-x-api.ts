@@ -4,7 +4,7 @@ import { AbstractFilter } from './filters/filters'
 import { User } from '../icc-api/model/User'
 import { Connection, ConnectionImpl } from '../icc-api/model/Connection'
 import { a2b, subscribeToEntityEvents, SubscriptionOptions } from './utils'
-import { IccAuthApi } from '../icc-api'
+import { IccAuthApi, LoginLockedError } from '../icc-api'
 import { objectEquals } from './utils/collection-utils'
 import { XHR } from '../icc-api/api/XHR'
 import XHRError = XHR.XHRError
@@ -91,14 +91,20 @@ export class IccUserXApi extends IccUserApi {
    * Checks whether the given password is valid for the currently logged-in user by attempting authentication.
    * @param password the password to verify.
    * @return true if the password is valid, false otherwise.
+   * @throws LoginLockedError if the login of the user is temporarily locked after too many authentication failures.
    */
   async checkPassword(password: string): Promise<boolean> {
     const userInfo = await this.getGroupAndUserIdFromToken()
     if (!!userInfo) {
       const loginUserId = !!userInfo.groupId ? `${userInfo.groupId}/${userInfo.userId}` : userInfo.userId
       try {
-        return (await this.authApi.login({ username: loginUserId, password: password })).successful ?? false
+        // Kraken-lite tokens have no group id claim, and kraken-lite ignores the login location
+        return (
+          (await this.authApi.login({ username: loginUserId, password: password }, { groupId: userInfo.groupId ?? 'ignored' })).successful ?? false
+        )
       } catch (e) {
+        // A locked login says nothing about the password
+        if (e instanceof LoginLockedError) throw e
         return e instanceof XHRError && e.statusCode == 417
       }
     }

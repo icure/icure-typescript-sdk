@@ -1,4 +1,4 @@
-import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage } from '../utils/test_utils'
+import { createHcpHierarchyApis, getEnvironmentInitializer, setLocalStorage, testGroupLocation } from '../utils/test_utils'
 import { CryptoPrimitives, CryptoStrategies, IcureApi, KeyPair, ShaVersion, ua2hex } from '../../icc-x-api'
 import { webcrypto } from 'crypto'
 import { expect, use as chaiUse } from 'chai'
@@ -153,6 +153,7 @@ describe('CSM-543', async function () {
   it('Sdk should be able to use recovery data accessible with parent key to recover key of user - parent key recovered by crypto strategies', async function () {
     const { childCredentials, selfKeyPub, parentKey } = await init()
     const apiWithLostKey = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: childCredentials.user, password: childCredentials.password },
       new RecoverParentKeyVerifySelfKeyStrategy(parentKey, selfKeyPub),
@@ -180,6 +181,7 @@ describe('CSM-543', async function () {
       },
     ])
     const apiWithLostKey = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: childCredentials.user, password: childCredentials.password },
       new VerifySelfKeyStrategy(selfKeyPub),

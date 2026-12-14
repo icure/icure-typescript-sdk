@@ -1,5 +1,5 @@
 import { before } from 'mocha'
-import { getEnvironmentInitializer, setLocalStorage, TestUtils } from '../utils/test_utils'
+import { getEnvironmentInitializer, setLocalStorage, TestUtils, testGroupLocation } from '../utils/test_utils'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { Apis, IcureApi, ShaVersion } from '../../icc-x-api'
 import { User } from '../../icc-api/model/User'
@@ -41,6 +41,7 @@ describe('A user without access to parent data', () => {
     })
     keypair = await initialisationApi.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     api = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: childUser.login!, password: 'LetMeInForReal' },
       new TestCryptoStrategies(keypair),
@@ -57,10 +58,18 @@ describe('A user without access to parent data', () => {
 
   it('should not be able to initialise the api without disabling parent keys initialisation', async () => {
     await expect(
-      IcureApi.initialise(env.iCureUrl, { username: login, password: 'LetMeInForReal' }, new TestCryptoStrategies(keypair), webcrypto as any, fetch, {
-        storage: new TestStorage(),
-        keyStorage: new TestKeyStorage(),
-      })
+      IcureApi.initialise(
+        testGroupLocation(env),
+        env.iCureUrl,
+        { username: login, password: 'LetMeInForReal' },
+        new TestCryptoStrategies(keypair),
+        webcrypto as any,
+        fetch,
+        {
+          storage: new TestStorage(),
+          keyStorage: new TestKeyStorage(),
+        }
+      )
     ).to.be.rejected
   })
 

@@ -1,4 +1,4 @@
-import { createNewHcpApi, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import { createNewHcpApi, getEnvironmentInitializer, setLocalStorage, TestUtils, testGroupLocation } from '../../utils/test_utils'
 import { randomUUID, webcrypto } from 'crypto'
 import { expect } from 'chai'
 import 'isomorphic-fetch'
@@ -47,6 +47,7 @@ async function createChildOfParent(
     ...(parentKeys ? [{ dataOwnerId: parentId, pairs: [{ keyPair: parentKeys, shaVersion: ShaVersion.Sha1 }] }] : []),
   ])
   const api = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: info.credentials.user, password: info.credentials.password },
     new TestCryptoStrategies(),

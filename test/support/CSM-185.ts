@@ -1,4 +1,12 @@
-import { describeNoLite, getEnvironmentInitializer, hcp1Username, patUsername, setLocalStorage, TestUtils } from '../utils/test_utils'
+import {
+  describeNoLite,
+  getEnvironmentInitializer,
+  hcp1Username,
+  patUsername,
+  setLocalStorage,
+  TestUtils,
+  testGroupLocation,
+} from '../utils/test_utils'
 import { IcureApi, ShaVersion, sleep } from '../../icc-x-api'
 import { webcrypto } from 'crypto'
 import { expect } from 'chai'
@@ -114,6 +122,7 @@ describeNoLite('CSM-185', async function () {
 
         const newPair = await patApis.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
         const patApisLost = await IcureApi.initialise(
+          testGroupLocation(env),
           env.iCureUrl,
           { username: env.dataOwnerDetails[patUsername].user, password: env.dataOwnerDetails[patUsername].password },
           new TestCryptoStrategies(newPair),

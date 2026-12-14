@@ -1,4 +1,11 @@
-import { createHcpHierarchyApis, createNewHcpApi, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../utils/test_utils'
+import {
+  createHcpHierarchyApis,
+  createNewHcpApi,
+  getEnvironmentInitializer,
+  setLocalStorage,
+  TestUtils,
+  testGroupLocation,
+} from '../utils/test_utils'
 import { randomUUID, webcrypto } from 'crypto'
 import { expect, use as chaiUse } from 'chai'
 import 'isomorphic-fetch'
@@ -183,11 +190,19 @@ async function createFixedKeyDataOwner(
       pairs: [{ keyPair: { privateKey: k.privateKey, publicKey: k.publicKey }, shaVersion: ShaVersion.Sha1 }],
     })),
   ])
-  const api = await IcureApi.initialise(env.iCureUrl, { username: login, password }, new TestCryptoStrategies(), webcrypto as any, fetch, {
-    storage: storage.storage,
-    keyStorage: storage.keyStorage,
-    entryKeysFactory: storage.keyFactory,
-  })
+  const api = await IcureApi.initialise(
+    testGroupLocation(env),
+    env.iCureUrl,
+    { username: login, password },
+    new TestCryptoStrategies(),
+    webcrypto as any,
+    fetch,
+    {
+      storage: storage.storage,
+      keyStorage: storage.keyStorage,
+      entryKeysFactory: storage.keyFactory,
+    }
+  )
   const user = await api.userApi.getCurrentUser()
   return { api, user }
 }
@@ -248,6 +263,7 @@ async function createChildOfParent(
     ...(parentKeys ? [{ dataOwnerId: parentId, pairs: [{ keyPair: parentKeys, shaVersion: ShaVersion.Sha1 }] }] : []),
   ])
   const api = await IcureApi.initialise(
+    testGroupLocation(env),
     env.iCureUrl,
     { username: info.credentials.user, password: info.credentials.password },
     new TestCryptoStrategies(),
@@ -335,6 +351,7 @@ describe('CSM-814', async function () {
       },
     ])
     const bApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: bInfo.credentials.user, password: bInfo.credentials.password },
       new TestCryptoStrategies(),

@@ -27,6 +27,62 @@ export enum DigitalIdProvider {
   BE_FAS = 'be.fas',
 }
 
+/**
+ * Where a login happens: it decides which users are candidates for the login (the login scope).
+ * - projectId: login to the groups of this project (called application id in the backend).
+ * - groupId: login preferably to this group. The scope is the project of the group, or the group alone if it has no project.
+ *
+ * Kraken-lite ignores the login location.
+ */
+export type LoginLocation = { projectId: string } | { groupId: string }
+
+/**
+ * A {@link LoginLocation}, optionally with both a project id and a group id. In that case the group must be in the project.
+ */
+export type LoginOptions = {
+  projectId?: string
+  groupId?: string
+} & LoginLocation
+
+/**
+ * The login was refused because the identifier is temporarily locked after too many authentication failures. While locked, every login with
+ * the identifier fails with this error, also with a correct password, so retrying before the lock ends is useless.
+ *
+ * It is an {@link XHR.XHRError} with status 429: code that only checks the status keeps working.
+ */
+export class LoginLockedError extends XHR.XHRError {
+  /**
+   * The exceptionDetail with which the backend identifies a locked login in the body of its 429 response.
+   */
+  static readonly EXCEPTION_DETAIL = 'LoginLockedException'
+
+  constructor(cause: XHR.XHRError) {
+    super(cause.url, cause.message, cause.statusCode, cause.errorCode, cause.headers)
+    this.name = 'LoginLockedError'
+  }
+}
+
+/**
+ * The backend can also answer 429 for other reasons: a locked login is recognised only by the exceptionDetail of the response body.
+ */
+function asLoginLockedErrorIfLocked(e: any): any {
+  if (e instanceof XHR.XHRError && e.statusCode === 429) {
+    try {
+      if (JSON.parse(e.message)?.exceptionDetail === LoginLockedError.EXCEPTION_DETAIL) return new LoginLockedError(e)
+    } catch {
+      // Not a json body: not a locked login
+    }
+  }
+  return e
+}
+
+function loginOptionsQuery(options: LoginOptions): string {
+  return (
+    (options.projectId ? `&applicationId=${encodeURIComponent(options.projectId)}` : '') +
+    (options.groupId ? `&groupId=${encodeURIComponent(options.groupId)}` : '')
+  )
+}
+
 export class IccAuthApi {
   host: string
   headers: Array<XHR.Header>
@@ -57,27 +113,21 @@ export class IccAuthApi {
    * Login using username and password
    * @summary login
    * @param body
-   * @param groupId the group id where to login to.
-   * @param duration the duration of the returned JWT authentication token, in seconds.
+   * @param options where to login, see {@link LoginOptions}.
+   * @throws LoginLockedError if the identifier is temporarily locked after too many authentication failures.
    */
-  login(body?: LoginCredentials, groupId?: string, duration?: number): Promise<AuthenticationResponse> {
+  login(body: LoginCredentials, options: LoginOptions): Promise<AuthenticationResponse> {
     let _body = null
     _body = body
 
-    const _url =
-      this.host +
-      `/auth/login` +
-      '?ts=' +
-      new Date().getTime() +
-      (groupId ? `&groupId=${encodeURIComponent(String(groupId))}` : '') +
-      (!!duration ? `&duration=${duration}` : '')
+    const _url = this.host + `/auth/login` + '?ts=' + new Date().getTime() + loginOptionsQuery(options)
     let headers = this.headers
     headers = headers
       .filter((h) => h.header !== 'Content-Type' && h.header?.toLowerCase() !== 'authorization')
       .concat(new XHR.Header('Content-Type', 'application/json'))
     return XHR.sendCommand('POST', _url, headers, _body, this.fetchImpl, undefined)
       .then((doc) => new AuthenticationResponse(doc.body as JSON))
-      .catch((err) => this.handleError(err))
+      .catch((err) => this.handleError(asLoginLockedErrorIfLocked(err)))
   }
 
   /**
@@ -85,14 +135,13 @@ export class IccAuthApi {
    * @summary login
    * @param thirdParty The third party OAuth service used to authenticate the user
    * @param token The token returned by the third party OAuth service
-   * @param groupId the group id where to login to.
+   * @param options where to login, see {@link LoginOptions}.
    */
-  loginWithThirdPartyToken(thirdParty: string, token: string, groupId?: string): Promise<AuthenticationResponse> {
+  loginWithThirdPartyToken(thirdParty: string, token: string, options: LoginOptions): Promise<AuthenticationResponse> {
     let _body = null
     _body = token
 
-    const _url =
-      this.host + `/auth/login/${thirdParty}` + '?ts=' + new Date().getTime() + (groupId ? `&groupId=${encodeURIComponent(String(groupId))}` : '')
+    const _url = this.host + `/auth/login/${thirdParty}` + '?ts=' + new Date().getTime() + loginOptionsQuery(options)
     let headers = this.headers
     headers = headers
       .filter((h) => h.header !== 'Content-Type' && h.header?.toLowerCase() !== 'authorization')

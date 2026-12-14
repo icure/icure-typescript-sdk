@@ -1,6 +1,14 @@
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { before } from 'mocha'
-import { createNewHcpApi, createUserInMultipleGroups, getEnvironmentInitializer, itNoLite, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import {
+  createNewHcpApi,
+  createUserInMultipleGroups,
+  getEnvironmentInitializer,
+  itNoLite,
+  setLocalStorage,
+  TestUtils,
+  testGroupLocation,
+} from '../../utils/test_utils'
 import { AuthenticationProvider, BasicAuthenticationProvider, NoAuthenticationProvider } from '../../../icc-x-api'
 import { IccAuthApi, IccUserApi } from '../../../icc-api'
 import 'isomorphic-fetch'
@@ -30,24 +38,29 @@ describe('Smart authentication provider', () => {
   it('Should automatically ask for secret to get a new token, and reasks the secret if it is not valid', async () => {
     const { credentials } = await createNewHcpApi(env)
     let calls = 0
-    const authProvider = await SmartAuthProvider.initialise(authApi, credentials.user, {
-      getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-        expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
-        expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
-        expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
-        expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
-        if (calls == 0) {
-          expect(previousAttempts).to.be.empty
-        } else if (calls == 1) {
-          expect(previousAttempts).to.have.length(1)
-          expect(previousAttempts[0].value).to.equal('wrong')
-          expect(previousAttempts[0].secretType).to.equal(AuthSecretType.LONG_LIVED_TOKEN)
-        } else fail(`Unexpected number of calls: ${calls}`)
-        return calls++ == 0
-          ? { value: 'wrong', secretType: AuthSecretType.LONG_LIVED_TOKEN } // pragma: allowlist secret
-          : { value: credentials.password, secretType: AuthSecretType.LONG_LIVED_TOKEN }
+    const authProvider = await SmartAuthProvider.initialise(
+      authApi,
+      credentials.user,
+      {
+        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+          expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
+          expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
+          expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
+          expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
+          if (calls == 0) {
+            expect(previousAttempts).to.be.empty
+          } else if (calls == 1) {
+            expect(previousAttempts).to.have.length(1)
+            expect(previousAttempts[0].value).to.equal('wrong')
+            expect(previousAttempts[0].secretType).to.equal(AuthSecretType.LONG_LIVED_TOKEN)
+          } else fail(`Unexpected number of calls: ${calls}`)
+          return calls++ == 0
+            ? { value: 'wrong', secretType: AuthSecretType.LONG_LIVED_TOKEN } // pragma: allowlist secret
+            : { value: credentials.password, secretType: AuthSecretType.LONG_LIVED_TOKEN }
+        },
       },
-    })
+      testGroupLocation(env)
+    )
     const userApi = userApiWithProvider(authProvider)
     const user = await userApi.getCurrentUser()
     expect(user.healthcarePartyId).to.equal(credentials.dataOwnerId)
@@ -74,27 +87,32 @@ describe('Smart authentication provider', () => {
         },
       })
       let calls = 0
-      const authProvider = await SmartAuthProvider.initialise(authApi, credentials.user, {
-        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-          if (calls == 0) {
-            expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
-            expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
-            expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
-            expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
-            expect(previousAttempts).to.be.empty
-            calls++
-            return { value: userToken, secretType: AuthSecretType.LONG_LIVED_TOKEN }
-          } else if (calls == 1) {
-            expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
-            expect(acceptedSecrets).to.not.include(AuthSecretType.LONG_LIVED_TOKEN)
-            expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
-            expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
-            expect(previousAttempts).to.be.empty
-            calls++
-            return { value: userPw, secretType: AuthSecretType.PASSWORD }
-          } else throw new Error(`Unexpected number of calls: ${calls}`)
+      const authProvider = await SmartAuthProvider.initialise(
+        authApi,
+        credentials.user,
+        {
+          getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+            if (calls == 0) {
+              expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
+              expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
+              expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
+              expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
+              expect(previousAttempts).to.be.empty
+              calls++
+              return { value: userToken, secretType: AuthSecretType.LONG_LIVED_TOKEN }
+            } else if (calls == 1) {
+              expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
+              expect(acceptedSecrets).to.not.include(AuthSecretType.LONG_LIVED_TOKEN)
+              expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
+              expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
+              expect(previousAttempts).to.be.empty
+              calls++
+              return { value: userPw, secretType: AuthSecretType.PASSWORD }
+            } else throw new Error(`Unexpected number of calls: ${calls}`)
+          },
         },
-      })
+        testGroupLocation(env)
+      )
       const userApi = userApiWithProvider(authProvider)
       expect((await userApi.getCurrentUser()).rev).to.equal(userWithLongTokenAndPw.rev)
       expect(calls).to.equal(1)
@@ -132,26 +150,31 @@ describe('Smart authentication provider', () => {
       passwordHash: userPw,
     })
     let calls = 0
-    const authProvider = await SmartAuthProvider.initialise(authApi, credentials.user, {
-      getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-        if (calls == 0) {
-          expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
-          expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
-          expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
-          expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
-          expect(previousAttempts).to.be.empty
-          calls++
-          return { value: userPw, secretType: AuthSecretType.PASSWORD }
-        } else if (calls == 1 || calls == 2) {
-          expect(acceptedSecrets).to.have.members([AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN])
-          if (calls == 1) expect(previousAttempts).to.be.empty
-          if (calls == 2) expect(previousAttempts).to.have.length(1)
-          return calls++ == 1
-            ? { value: totp.generate() + '13', secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN }
-            : { value: totp.generate(), secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN }
-        } else throw new Error(`Unexpected number of calls: ${calls}`)
+    const authProvider = await SmartAuthProvider.initialise(
+      authApi,
+      credentials.user,
+      {
+        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+          if (calls == 0) {
+            expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
+            expect(acceptedSecrets).to.include(AuthSecretType.LONG_LIVED_TOKEN)
+            expect(acceptedSecrets).to.include(AuthSecretType.SHORT_LIVED_TOKEN)
+            expect(acceptedSecrets).to.not.include(AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN)
+            expect(previousAttempts).to.be.empty
+            calls++
+            return { value: userPw, secretType: AuthSecretType.PASSWORD }
+          } else if (calls == 1 || calls == 2) {
+            expect(acceptedSecrets).to.have.members([AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN])
+            if (calls == 1) expect(previousAttempts).to.be.empty
+            if (calls == 2) expect(previousAttempts).to.have.length(1)
+            return calls++ == 1
+              ? { value: totp.generate() + '13', secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN }
+              : { value: totp.generate(), secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN }
+          } else throw new Error(`Unexpected number of calls: ${calls}`)
+        },
       },
-    })
+      testGroupLocation(env)
+    )
     const userApi = userApiWithProvider(authProvider)
     expect((await userApi.getCurrentUser()).rev).to.equal(userWithPwAnd2fa.rev)
     expect(calls).to.equal(3)
@@ -186,6 +209,7 @@ describe('Smart authentication provider', () => {
           return { value: totp.generate(), secretType: AuthSecretType.TWO_FACTOR_AUTHENTICATION_TOKEN }
         },
       },
+      testGroupLocation(env),
       {
         initialSecret: { password: userPw },
       }
@@ -198,14 +222,19 @@ describe('Smart authentication provider', () => {
   itNoLite('Switched provider should keep cached secrets and should be able to have elevated security context', async () => {
     const details = await createUserInMultipleGroups(env)
     let calls = 0
-    const authProvider = await SmartAuthProvider.initialise(authApi, details.userLogin, {
-      getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
-        expect(acceptedSecrets).to.have.include(AuthSecretType.PASSWORD)
-        expect(previousAttempts).to.be.empty
-        expect(calls++).to.equal(0)
-        return { value: details.userPw12, secretType: AuthSecretType.PASSWORD }
+    const authProvider = await SmartAuthProvider.initialise(
+      authApi,
+      details.userLogin,
+      {
+        getSecret: async (acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]) => {
+          expect(acceptedSecrets).to.have.include(AuthSecretType.PASSWORD)
+          expect(previousAttempts).to.be.empty
+          expect(calls++).to.equal(0)
+          return { value: details.userPw12, secretType: AuthSecretType.PASSWORD }
+        },
       },
-    })
+      { projectId: details.projectId }
+    )
     const defaultGroupUserApi = userApiWithProvider(authProvider)
     const defaultGroupUser = await defaultGroupUserApi.getCurrentUser()
     const otherGroupId = details.group1.id == defaultGroupUser.groupId ? details.group2.id : details.group1.id

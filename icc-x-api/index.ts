@@ -4,6 +4,7 @@ import {
   IccAnonymousAccessApi,
   IccApplicationsettingsApi,
   IccAuthApi,
+  LoginLocation,
   IccBeefactApi,
   IccBeresultexportApi,
   IccBeresultimportApi,
@@ -124,6 +125,7 @@ export * from './crypto/RSA'
 export * from './crypto/CryptoPrimitives'
 export * from './crypto/ShareMetadataBehaviour'
 export * from './auth/AuthenticationProvider'
+export type { LoginLocation, LoginOptions } from '../icc-api'
 
 export { AuthSecretDetails, AuthSecretType, AuthSecretProvider, SmartAuthProviderInitialSecret } from './auth/SmartAuthProvider'
 export { KeyStorageFacade } from './storage/KeyStorageFacade'
@@ -240,8 +242,10 @@ export interface IcureApiOptions {
    * - the information on the groups the user can access (in no specific order)
    * - if the authentication method uses JWT also the current group id (undefined otherwise)
    * The function must return the id of one of the available groups.
-   * @default takes the first group provided. The group chosen by this method may vary between different instantiations of the {@link IcureApi} even
-   * if for the same user and if the groups available for the user do not change.
+   * If the login location is a group id, the login already prefers that group, but this function still has the final say.
+   * @default takes the group of the login location if it is a group id and one of the available groups, else the first group provided. In that last
+   * case the group chosen may vary between different instantiations of the {@link IcureApi} even for the same user and if the groups available for
+   * the user do not change.
    */
   readonly groupSelector?: (availableGroupsInfo: UserGroup[], currentGroupId?: string) => Promise<string>
   /**
@@ -293,7 +297,7 @@ namespace IcureApiOptions {
     readonly keyStorage: KeyStorageFacade
     readonly headers: { [headerName: string]: string }
     readonly encryptedFieldsConfig: EncryptedFieldsConfig
-    readonly groupSelector: (availableGroupsInfo: UserGroup[]) => Promise<string>
+    readonly groupSelector: ((availableGroupsInfo: UserGroup[], currentGroupId?: string) => Promise<string>) | undefined
     readonly disableParentKeysInitialisation: boolean
     readonly injectExchangeData: IcureApiOptions['injectExchangeData'] | undefined
 
@@ -304,7 +308,7 @@ namespace IcureApiOptions {
       this.keyStorage = custom.keyStorage ?? new KeyStorageImpl(this.storage)
       this.headers = custom.headers ?? Defaults.headers
       this.encryptedFieldsConfig = custom.encryptedFieldsConfig ?? {}
-      this.groupSelector = custom.groupSelector ?? ((groups) => Promise.resolve(groups[0].groupId!))
+      this.groupSelector = custom.groupSelector
       this.disableParentKeysInitialisation = custom.disableParentKeysInitialisation ?? false
       this.injectExchangeData = custom.injectExchangeData
     }
@@ -567,8 +571,11 @@ export interface IcureApi extends Apis {
 export namespace IcureApi {
   /**
    * Initialises a new instance of the iCure API.
+   * @param loginLocation where to login, see {@link LoginLocation}. Not used if authenticationOptions is an {@link AuthenticationProvider}: the
+   * provider uses its own login location.
    */
   export async function initialise(
+    loginLocation: LoginLocation,
     host: string,
     authenticationOptions: AuthenticationDetails | AuthenticationProvider,
     cryptoStrategies: CryptoStrategies,
@@ -582,6 +589,7 @@ export namespace IcureApi {
   ): Promise<IcureApi> {
     const params = new IcureApiOptions.WithDefaults(options)
     let authenticationProviderInfo = await initialiseAuthProviderWithGroupSelector(
+      loginLocation,
       host,
       authenticationOptions,
       params.headers,
@@ -613,6 +621,7 @@ export namespace IcureApi {
 }
 
 async function getAuthenticationProvider(
+  loginLocation: LoginLocation,
   host: string,
   authenticationOptions: AuthenticationDetails | AuthenticationProvider,
   headers: { [headerName: string]: string },
@@ -624,6 +633,7 @@ async function getAuthenticationProvider(
   } else if ('icureTokens' in authenticationOptions && !!authenticationOptions.icureTokens) {
     authenticationProvider = new JwtAuthenticationProvider(
       new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl),
+      loginLocation,
       authenticationOptions?.credentials?.username,
       authenticationOptions?.credentials?.password,
       undefined,
@@ -638,6 +648,7 @@ async function getAuthenticationProvider(
     const authApi = new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl)
     authenticationProvider = new JwtAuthenticationProvider(
       authApi,
+      loginLocation,
       authenticationOptions.username,
       authenticationOptions.password,
       new JwtBridgedAuthService(
@@ -645,12 +656,14 @@ async function getAuthenticationProvider(
         authenticationOptions.username,
         authenticationOptions.password,
         authenticationOptions.thirdPartyTokens ?? {},
-        undefined
+        undefined,
+        loginLocation
       )
     )
   } else if ('thirdPartyTokens' in authenticationOptions && !!authenticationOptions.thirdPartyTokens) {
     authenticationProvider = new JwtAuthenticationProvider(
       new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl),
+      loginLocation,
       undefined,
       undefined,
       new JwtBridgedAuthService(
@@ -658,7 +671,8 @@ async function getAuthenticationProvider(
         undefined,
         undefined,
         authenticationOptions.thirdPartyTokens,
-        undefined
+        undefined,
+        loginLocation
       )
     )
   } else if ('secretProvider' in authenticationOptions) {
@@ -666,6 +680,7 @@ async function getAuthenticationProvider(
       new IccAuthApi(host, headers, new NoAuthenticationProvider(), fetchImpl),
       authenticationOptions.username,
       authenticationOptions.secretProvider,
+      loginLocation,
       {
         initialSecret: authenticationOptions.initialSecret,
         initialAuthToken: authenticationOptions.initialAuthToken,
@@ -679,18 +694,25 @@ async function getAuthenticationProvider(
 }
 
 async function initialiseAuthProviderWithGroupSelector(
+  loginLocation: LoginLocation,
   host: string,
   authenticationOptions: AuthenticationDetails | AuthenticationProvider,
   headers: { [headerName: string]: string },
   fetchImpl: (input: RequestInfo, init?: RequestInit) => Promise<Response>,
   groupSelector: ((availableGroupsInfo: UserGroup[], currentGroupId?: string) => Promise<string>) | undefined
 ) {
-  let grouplessAuthenticationProvider = await getAuthenticationProvider(host, authenticationOptions, headers, fetchImpl)
+  let grouplessAuthenticationProvider = await getAuthenticationProvider(loginLocation, host, authenticationOptions, headers, fetchImpl)
   const grouplessUserApi = new IccUserApi(host, headers, grouplessAuthenticationProvider, fetchImpl)
   const matches = await getMatchesOrEmpty(grouplessUserApi)
   const tokens = await grouplessAuthenticationProvider.getIcureTokens()
   const currentGroupId = tokens ? getGroupOfJwt(tokens.token) : undefined
-  const chosenGroupId = matches.length > 1 && !!groupSelector ? await groupSelector(matches, currentGroupId) : matches[0]?.groupId
+  // With a group id location the login already prefers that group, but if the user is also in other groups of the scope the group selector still
+  // has the final say.
+  const locationGroupId = 'groupId' in loginLocation ? loginLocation.groupId : undefined
+  const chosenGroupId =
+    matches.length > 1 && !!groupSelector
+      ? await groupSelector(matches, currentGroupId)
+      : (matches.find((match) => match.groupId === locationGroupId) ?? matches[0])?.groupId
   /*TODO
    * On new very new users switching the authentication provider to a specific group may fail and block the user for too many requests. This is
    * probably linked to replication of the user in the fallback database.
@@ -1760,8 +1782,10 @@ export interface IcureBasicApiOptions {
    * - the information on the groups the user can access (in no specific order)
    * - if the authentication method uses JWT also the current group id (undefined otherwise)
    * The function must return the id of one of the available groups.
-   * @default takes the first group provided. The group chosen by this method may vary between different instantiations of the {@link IcureApi} even
-   * if for the same user and if the groups available for the user do not change.
+   * If the login location is a group id, the login already prefers that group, but this function still has the final say.
+   * @default takes the group of the login location if it is a group id and one of the available groups, else the first group provided. In that last
+   * case the group chosen may vary between different instantiations of the {@link IcureApi} even for the same user and if the groups available for
+   * the user do not change.
    */
   readonly groupSelector?: (availableGroupsInfo: UserGroup[], currentGroupId?: string) => Promise<string>
 }
@@ -1773,19 +1797,22 @@ namespace IcureBasicApiOptions {
   export class WithDefaults implements IcureBasicApiOptions {
     constructor(custom: IcureBasicApiOptions) {
       this.headers = custom.headers ?? Defaults.headers
-      this.groupSelector = custom.groupSelector ?? ((groups) => Promise.resolve(groups[0].groupId!))
+      this.groupSelector = custom.groupSelector
     }
 
     readonly headers: { [headerName: string]: string }
-    readonly groupSelector: (availableGroupsInfo: UserGroup[]) => Promise<string>
+    readonly groupSelector: ((availableGroupsInfo: UserGroup[], currentGroupId?: string) => Promise<string>) | undefined
   }
 }
 
 export namespace IcureBasicApi {
   /**
    * Initialises a new instance of the iCure API.
+   * @param loginLocation where to login, see {@link LoginLocation}. Not used if authenticationOptions is an {@link AuthenticationProvider}: the
+   * provider uses its own login location.
    */
   export async function initialise(
+    loginLocation: LoginLocation,
     host: string,
     authenticationOptions: AuthenticationDetails | AuthenticationProvider,
     fetchImpl: (input: RequestInfo, init?: RequestInit) => Promise<Response> = typeof window !== 'undefined'
@@ -1797,6 +1824,7 @@ export namespace IcureBasicApi {
   ): Promise<IcureBasicApi> {
     const params = new IcureBasicApiOptions.WithDefaults(options)
     const authProviderInfo = await initialiseAuthProviderWithGroupSelector(
+      loginLocation,
       host,
       authenticationOptions,
       params.headers ?? {},

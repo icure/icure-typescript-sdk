@@ -1,4 +1,4 @@
-import { getEnvironmentInitializer, hcp1Username, isLiteTest, patUsername, setLocalStorage, TestUtils } from '../utils/test_utils'
+import { getEnvironmentInitializer, hcp1Username, isLiteTest, patUsername, setLocalStorage, TestUtils, testGroupLocation } from '../utils/test_utils'
 import { IcureApi, ShaVersion, ua2hex } from '../../icc-x-api'
 import { webcrypto } from 'crypto'
 import { expect, use as chaiUse } from 'chai'
@@ -88,6 +88,7 @@ describe('CSM-93', async function () {
     const startTimestamp = new Date().getTime()
     const newPair = await patApis.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const patApisLost = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: env.dataOwnerDetails[patUsername].user, password: env.dataOwnerDetails[patUsername].password },
       new TestCryptoStrategies(newPair),

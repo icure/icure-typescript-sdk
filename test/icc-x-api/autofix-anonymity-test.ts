@@ -1,5 +1,5 @@
 import { before } from 'mocha'
-import { createNewHcpApi, createNewPatientApi, getEnvironmentInitializer, setLocalStorage } from '../utils/test_utils'
+import { createNewHcpApi, createNewPatientApi, getEnvironmentInitializer, setLocalStorage, testGroupLocation } from '../utils/test_utils'
 import { getEnvVariables, TestVars, UserDetails } from '@icure/test-setup/types'
 import { DataOwnerTypeEnum } from '../../icc-api/model/DataOwnerTypeEnum'
 import { CryptoPrimitives, CryptoStrategies, IcureApi, KeyPair, ShaVersion } from '../../icc-x-api'
@@ -60,6 +60,7 @@ describe('Autofix anonymity tests', () => {
       },
     ])
     const api = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: userDetails.user, password: userDetails.password },
       cryptoStrats,

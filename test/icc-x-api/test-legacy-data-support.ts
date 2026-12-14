@@ -12,7 +12,7 @@ import {
   ua2hex,
   ua2ab,
 } from '../../icc-x-api'
-import { getEnvironmentInitializer, setLocalStorage } from '../utils/test_utils'
+import { getEnvironmentInitializer, setLocalStorage, testGroupLocation } from '../utils/test_utils'
 import { KeyPair } from '../../icc-x-api/crypto/RSA'
 import { expect } from 'chai'
 import { webcrypto } from 'crypto'
@@ -335,6 +335,7 @@ class ApiFactoryV8 implements ApiFactory {
       publicKey: await cryptoPrimitives.RSA.importKey('spki', ua2ab(hex2ua(env.masterHcp!.publicKey)), ['encrypt'], ShaVersion.Sha1),
     }
     const apis = await ApiV8.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: env.masterHcp!.user, password: env.masterHcp!.password },
       new TestCryptoStrategies(key),
@@ -383,6 +384,7 @@ class ApiFactoryV8 implements ApiFactory {
       },
     ])
     const apis = await ApiV8.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       {
         username: credentials.login,

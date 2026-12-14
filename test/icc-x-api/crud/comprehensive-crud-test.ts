@@ -9,6 +9,7 @@ import {
   patUsername,
   setLocalStorage,
   TestUtils,
+  testGroupLocation,
 } from '../../utils/test_utils'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { hex2ua, IcureApi, RSAUtils, RSAUtilsImpl, ShaVersion, ua2ab } from '../../../icc-x-api'
@@ -58,6 +59,7 @@ describe('CRUD Test', () => {
     }
 
     noPermissionsApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: credentials.user, password: credentials.password },
       new TestCryptoStrategies(keys),

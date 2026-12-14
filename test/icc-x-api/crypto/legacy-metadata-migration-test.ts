@@ -15,7 +15,7 @@
 
 import { EntityWithDelegationTypeName, IcureApi, ShaVersion } from '../../../icc-x-api'
 import { randomUUID, webcrypto } from 'crypto'
-import { createNewHcpApi, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import { createNewHcpApi, getEnvironmentInitializer, setLocalStorage, TestUtils, testGroupLocation } from '../../utils/test_utils'
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { User } from '../../../icc-api/model/User'
 import { HealthcareParty } from '../../../icc-api/model/HealthcareParty'
@@ -235,6 +235,7 @@ describe('Legacy delegations migration test', () => {
       },
     ])
     const pApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: pLogin, password: pPassword },
       new TestCryptoStrategies(),
@@ -248,6 +249,7 @@ describe('Legacy delegations migration test', () => {
       }
     )
     const aApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: aLogin, password: aPassword },
       new TestCryptoStrategies(),
@@ -261,6 +263,7 @@ describe('Legacy delegations migration test', () => {
       }
     )
     const bApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: bLogin, password: bPassword },
       new TestCryptoStrategies(),

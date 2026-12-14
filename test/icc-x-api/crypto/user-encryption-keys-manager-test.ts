@@ -5,7 +5,13 @@ import { before, describe, it } from 'mocha'
 import { webcrypto } from 'crypto'
 import 'isomorphic-fetch'
 import { expect } from 'chai'
-import { createHcpHierarchyApis, createNewHcpWithoutKeyAndParentWithKey, getEnvironmentInitializer, setLocalStorage } from '../../utils/test_utils'
+import {
+  createHcpHierarchyApis,
+  createNewHcpWithoutKeyAndParentWithKey,
+  getEnvironmentInitializer,
+  setLocalStorage,
+  testGroupLocation,
+} from '../../utils/test_utils'
 import { TestKeyStorage, TestStorage, testStorageWithKeys } from '../../utils/TestStorage'
 import { TestCryptoStrategies } from '../../utils/TestCryptoStrategies'
 import { getEnvVariables, TestVars, UserDetails } from '@icure/test-setup/types'
@@ -49,6 +55,7 @@ describe('Key manager', async function () {
       },
     })
     await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: apis.childCredentials.user, password: apis.childCredentials.password },
       cryptoStrats,
@@ -98,6 +105,7 @@ describe('Key manager', async function () {
     ])
     const cryptoStrats = new TestCryptoStrategies()
     await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: apis.childCredentials.user, password: apis.childCredentials.password },
       cryptoStrats,
@@ -197,6 +205,7 @@ describe('Key manager', async function () {
       }
     })()
     const childApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       { username: hcpsInfo.childUser, password: hcpsInfo.childPassword },
       cryptoStrats,
@@ -261,6 +270,7 @@ describe('Key manager', async function () {
         },
       ])
       const childApi = await IcureApi.initialise(
+        testGroupLocation(env),
         env.iCureUrl,
         { username: hcpsInfo.childUser, password: hcpsInfo.childPassword },
         cryptoStrats,

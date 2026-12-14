@@ -1,6 +1,6 @@
 import { AuthService } from './AuthService'
 import { XHR } from '../../icc-api/api/XHR'
-import { IccAuthApi, OAuthThirdParty } from '../../icc-api'
+import { IccAuthApi, LoginLocation, LoginLockedError, OAuthThirdParty } from '../../icc-api'
 import { LoginCredentials } from '../../icc-api/model/LoginCredentials'
 import Header = XHR.Header
 import { a2b } from '../utils'
@@ -21,7 +21,8 @@ export class JwtBridgedAuthService implements AuthService {
     private username: string | undefined,
     private password: string | undefined,
     private thirdPartyTokens: { [thirdParty: string]: string } = {},
-    initialJwt: { authJwt: string; refreshJwt: string } | undefined
+    initialJwt: { authJwt: string; refreshJwt: string } | undefined,
+    private readonly loginLocation: LoginLocation
   ) {
     this._currentPromise = Promise.resolve(initialJwt ?? {})
   }
@@ -66,6 +67,8 @@ export class JwtBridgedAuthService implements AuthService {
               return updatedTokens
             },
             (e: Error) => {
+              // Let users recognise a locked login directly. The next request tries to login again, as after any other 4xx.
+              if (e instanceof LoginLockedError) throw e
               throw new JwtError(authJwt, refreshJwt, 'There was an error while refreshing the token, please re-instantiate the API or try again.', e)
             }
           )
@@ -107,7 +110,8 @@ export class JwtBridgedAuthService implements AuthService {
           new LoginCredentials({
             username: this.username,
             password: this.password,
-          })
+          }),
+          this.loginLocation
         )
       } catch (e) {
         firstError = e as XHRError
@@ -119,7 +123,7 @@ export class JwtBridgedAuthService implements AuthService {
         return (
           prev ??
           (token
-            ? this.authApi.loginWithThirdPartyToken(thirdParty, token).catch((e) => {
+            ? this.authApi.loginWithThirdPartyToken(thirdParty, token, this.loginLocation).catch((e) => {
                 if (!firstError) {
                   firstError = e as XHRError
                 }

@@ -40,18 +40,28 @@ describeNoLite('Authentication providers should be able to switch group', functi
       'Jwt',
       () =>
         Promise.resolve(
-          new JwtAuthenticationProvider(new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch), userDetails.userLogin, userDetails.userPw12)
+          new JwtAuthenticationProvider(
+            new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch),
+            { projectId: userDetails.projectId },
+            userDetails.userLogin,
+            userDetails.userPw12
+          )
         ),
     ],
     [
       'Smart',
       () =>
-        SmartAuthProvider.initialise(new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch), userDetails.userLogin, {
-          getSecret(acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]): Promise<AuthSecretDetails> {
-            expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
-            return Promise.resolve({ value: userDetails.userPw12, secretType: AuthSecretType.PASSWORD })
+        SmartAuthProvider.initialise(
+          new IccAuthApi(host, {}, new NoAuthenticationProvider(), fetch),
+          userDetails.userLogin,
+          {
+            getSecret(acceptedSecrets: AuthSecretType[], previousAttempts: AuthSecretDetails[]): Promise<AuthSecretDetails> {
+              expect(acceptedSecrets).to.include(AuthSecretType.PASSWORD)
+              return Promise.resolve({ value: userDetails.userPw12, secretType: AuthSecretType.PASSWORD })
+            },
           },
-        }),
+          { projectId: userDetails.projectId }
+        ),
     ],
   ]
 

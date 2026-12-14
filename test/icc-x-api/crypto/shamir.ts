@@ -11,6 +11,7 @@ import {
   hcp3Username,
   setLocalStorage,
   TestUtils,
+  testGroupLocation,
 } from '../../utils/test_utils'
 import initApi = TestUtils.initApi
 import { before } from 'mocha'
@@ -130,6 +131,7 @@ describe('Shamir key recovery', async function () {
     ])
     const newKey = await api.cryptoApi.primitives.RSA.generateKeyPair(ShaVersion.Sha256)
     const lostKeyApi = await IcureApi.initialise(
+      testGroupLocation(env),
       env.iCureUrl,
       {
         username: hierarchyApis.childCredentials.user,

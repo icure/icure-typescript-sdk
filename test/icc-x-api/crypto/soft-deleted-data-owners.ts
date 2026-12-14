@@ -86,7 +86,7 @@ describe('SDL in an environment with soft-deleted data owners', async function (
       healthcarePartyId: hcp.id!,
     })
     const hcpKeypair = await primitives.RSA.importKeyPair('pkcs8', ua2ab(hex2ua(privKeyHex)), 'spki', ua2ab(hex2ua(pubKeyHex)), ShaVersion.Sha1)
-    const testApi = await TestApi(env.iCureUrl, user.email!, userPw, webcrypto as any, hcpKeypair)
+    const testApi = await TestApi(env!, user.email!, userPw, webcrypto as any, hcpKeypair)
     const selfKeys = await testApi.cryptoApi.exchangeKeys.getDecryptionExchangeKeysFor(hcp.id!, hcp.id!)
     expect(selfKeys.length).to.eq(1)
     const selfKeyHex = ua2hex(await primitives.AES.exportKey(selfKeys[0], 'raw'))

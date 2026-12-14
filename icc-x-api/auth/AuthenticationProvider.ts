@@ -1,5 +1,5 @@
 import { AuthService } from './AuthService'
-import { IccAuthApi } from '../../icc-api'
+import { IccAuthApi, LoginLocation } from '../../icc-api'
 import { JwtBridgedAuthService } from './JwtBridgedAuthService'
 import { NoAuthService } from './NoAuthService'
 import { BasicAuthService } from './BasicAuthService'
@@ -39,6 +39,7 @@ export class JwtAuthenticationProvider implements AuthenticationProvider {
   /**
    * @internal
    * @param authApi
+   * @param loginLocation where to login when a new login is needed, see {@link LoginLocation}
    * @param username
    * @param password
    * @param jwtAuth
@@ -46,6 +47,7 @@ export class JwtAuthenticationProvider implements AuthenticationProvider {
    */
   constructor(
     private readonly authApi: IccAuthApi,
+    private readonly loginLocation: LoginLocation,
     private readonly username?: string,
     private readonly password?: string,
     jwtAuth?: JwtAuthService | JwtBridgedAuthService,
@@ -59,7 +61,8 @@ export class JwtAuthenticationProvider implements AuthenticationProvider {
             username!,
             password!,
             {},
-            icureToken ? { authJwt: icureToken.token, refreshJwt: icureToken.refreshToken } : undefined
+            icureToken ? { authJwt: icureToken.token, refreshJwt: icureToken.refreshToken } : undefined,
+            loginLocation
           )
         : icureToken
         ? new JwtAuthService(authApi, { authJwt: icureToken.token, refreshJwt: icureToken.refreshToken })
@@ -75,8 +78,14 @@ export class JwtAuthenticationProvider implements AuthenticationProvider {
   }
 
   async switchGroup(newGroupId: string, matches: Array<UserGroup>): Promise<AuthenticationProvider> {
-    const switchInfo = await switchJwtAuth(this.authApi, this.jwtAuth, this.username, this.password, newGroupId, matches)
-    return new JwtAuthenticationProvider(this.authApi, switchInfo.loginForGroup, this.password, switchInfo.switchedJwtAuth)
+    const switchInfo = await switchJwtAuth(this.authApi, this.jwtAuth, this.username, this.password, newGroupId, matches, this.loginLocation)
+    return new JwtAuthenticationProvider(
+      this.authApi,
+      switchInfo.switchedLoginLocation,
+      switchInfo.loginForGroup,
+      this.password,
+      switchInfo.switchedJwtAuth
+    )
   }
 }
 
@@ -131,11 +140,13 @@ async function switchJwtAuth(
   username: string | undefined,
   password: string | undefined,
   newGroupId: string,
-  matches: Array<UserGroup>
-): Promise<{ loginForGroup: string; switchedJwtAuth: JwtAuthService | JwtBridgedAuthService }> {
+  matches: Array<UserGroup>,
+  loginLocation: LoginLocation
+): Promise<{ loginForGroup: string; switchedJwtAuth: JwtAuthService | JwtBridgedAuthService; switchedLoginLocation: LoginLocation }> {
   const refreshToken = jwtAuth.isInErrorState() ? undefined : await jwtAuth.refreshToken
   const switchedJwtInfo = refreshToken ? await authApi.switchGroup(refreshToken, newGroupId).catch(() => undefined as any) : undefined
   const updatedLogin = loginForGroup(newGroupId, matches)
+  const switchedLoginLocation = loginLocationAfterSwitch(loginLocation, newGroupId)
   const switchedJwtAuth =
     !!username && !!password
       ? new JwtBridgedAuthService(
@@ -145,7 +156,8 @@ async function switchJwtAuth(
           {},
           switchedJwtInfo?.token && switchedJwtInfo?.refreshToken
             ? { authJwt: switchedJwtInfo.token, refreshJwt: switchedJwtInfo.refreshToken }
-            : undefined
+            : undefined,
+          switchedLoginLocation
         )
       : new JwtAuthService(
           authApi,
@@ -153,5 +165,15 @@ async function switchJwtAuth(
             ? { authJwt: switchedJwtInfo.token, refreshJwt: switchedJwtInfo.refreshToken }
             : undefined
         )
-  return { loginForGroup: updatedLogin, switchedJwtAuth }
+  return { loginForGroup: updatedLogin, switchedJwtAuth, switchedLoginLocation }
+}
+
+/**
+ * @internal
+ * The login location to use after switching to another group. A group id location must follow the switch, else a new login with the
+ * group-specific username (`groupId/userId`) of the new group would target the previous group, and fail if the new group is outside its scope.
+ * A project id location is kept as is.
+ */
+function loginLocationAfterSwitch(loginLocation: LoginLocation, newGroupId: string): LoginLocation {
+  return 'groupId' in loginLocation ? { groupId: newGroupId } : loginLocation
 }

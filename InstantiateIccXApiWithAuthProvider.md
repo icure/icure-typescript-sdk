@@ -10,7 +10,7 @@ The AuthenticationProviders defined in `icc-x-api/auth/AuthenticationProvider` a
 - **BasicAuthenticationProvider**: it will pass to the requests a Basic Authentication header.
 - **JwtAuthenticationProvider**: it will pass to the requests the Bearer Token header. If the user does not have a token, it will automatically fetch one from the Back-end. If the token is expired, it will automatically refresh it.
 
-**Note**: to instantiate a `JwtAuthenticationProvider` you need to pass as parameter an instance of `IccAuthApi`.<br>
+**Note**: to instantiate a `JwtAuthenticationProvider` you need to pass as parameters an instance of `IccAuthApi` and a `LoginLocation`: either `{ projectId }` (called application id in the backend) or `{ groupId }`. Kraken-lite ignores the login location.<br>
 **Note**: If not authentication provider is specified, the `NoAuthenticationProvider` is used by default.<br>
 
 ### Example
@@ -21,7 +21,7 @@ import { IccAuthApi, NoAuthenticationProvider, JwtAuthenticationProvider } from 
 const xUserApi = new IccUserXApi(ICURE_URL, HEADERS, new NoAuthenticationProvider()) // Equivalent to const xUserApi = new IccUserXApi(env.iCureUrl, {})
 
 const authApi = new IccAuthApi(ICURE_URL, HEADERS)
-const xHcpApi = new IccHcpartyXApi(ICURE_URL, HEADERS, new JwtAuthenticationProvider(authApi, username, password))
+const xHcpApi = new IccHcpartyXApi(ICURE_URL, HEADERS, new JwtAuthenticationProvider(authApi, { projectId: PROJECT_ID }, username, password))
 ```
 
 ## Send a request using XHR
