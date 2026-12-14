@@ -99,6 +99,13 @@ export async function getEnvironmentInitializer(): Promise<EnvInitializer> {
   return cachedInitializer
 }
 
+/**
+ * A new project id, for tests creating groups: each test should use its own project.
+ */
+export function newTestProjectId(): string {
+  return `test-project-${randomUUID()}`
+}
+
 export namespace TestUtils {
   export async function initApi(envVars: TestVars, userName: string = hcp1Username, options?: IcureApiOptions): Promise<IcureApi> {
     return await getApiAndAddPrivateKeysForUser(envVars.iCureUrl, envVars.dataOwnerDetails[userName], options)
@@ -484,6 +491,7 @@ export function testSetupMasterApi(env: TestVars): Promise<TestSetupApi> {
 }
 
 export type UserInManyGroupsDetails = {
+  projectId: string
   user1: User
   user2: User
   group3: Group
@@ -505,11 +513,13 @@ export async function createUserInMultipleGroups(env: TestVars): Promise<UserInM
   const user1Id: string = primitives.randomUuid()
   const user2Id: string = primitives.randomUuid()
   const user3Id: string = primitives.randomUuid()
+  const projectId = newTestProjectId()
   const api = await IcureBasicApi.initialise(env.iCureUrl, { username: 'john', password: 'LetMeIn' }, fetch) // pragma: allowlist secret
   const group1 = await api.groupApi.createGroup(
     userGroup1Id,
     `test-group-1-${primitives.randomUuid()}`,
     primitives.randomUuid(),
+    projectId,
     undefined,
     undefined,
     undefined,
@@ -521,6 +531,7 @@ export async function createUserInMultipleGroups(env: TestVars): Promise<UserInM
     userGroup2Id,
     `test-group-2-${primitives.randomUuid()}`,
     primitives.randomUuid(),
+    projectId,
     undefined,
     undefined,
     undefined,
@@ -532,6 +543,7 @@ export async function createUserInMultipleGroups(env: TestVars): Promise<UserInM
     userGroup3Id,
     `test-group-3-${primitives.randomUuid()}`,
     primitives.randomUuid(),
+    projectId,
     undefined,
     undefined,
     undefined,
@@ -572,6 +584,7 @@ export async function createUserInMultipleGroups(env: TestVars): Promise<UserInM
     1
   )
   return {
+    projectId,
     user1,
     user2,
     user3,

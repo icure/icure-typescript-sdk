@@ -79,6 +79,8 @@ export class IccGroupApi {
    * @param name The name of the group
    * @param type The type of the group.
    * @param password The password of the group (can only contain digits, letters, - and _)
+   * @param projectId The project of the group (called application id in the backend). Only a super-admin of the closest common ancestor with a
+   * group already using the project id can use an existing project id.
    * @param server The server on which the group dbs will be created
    * @param q The number of shards for patient and healthdata dbs : 3-8 is a recommended range of value
    * @param n The number of replications for dbs : 3 is a recommended value
@@ -88,6 +90,7 @@ export class IccGroupApi {
     id: string,
     name: string,
     password: string,
+    projectId: string,
     server?: string,
     q?: number,
     n?: number,
@@ -108,7 +111,9 @@ export class IccGroupApi {
       (server ? '&server=' + encodeURIComponent(String(server)) : '') +
       (q ? '&q=' + encodeURIComponent(String(q)) : '') +
       (n ? '&n=' + encodeURIComponent(String(n)) : '') +
-      (superGroup ? '&superGroup=' + encodeURIComponent(String(superGroup)) : '')
+      (superGroup ? '&superGroup=' + encodeURIComponent(String(superGroup)) : '') +
+      '&applicationId=' +
+      encodeURIComponent(projectId)
     let headers = this.headers
     headers = headers.filter((h) => h.header !== 'Content-Type').concat(new XHR.Header('Content-Type', 'application/json'))
     password && (headers = headers.concat(new XHR.Header('password', password)))
@@ -532,7 +537,6 @@ export class IccGroupApi {
       .catch((err) => this.handleError(err))
   }
 
-
   /**
    * Update group application id
    * @summary Set group password
@@ -542,7 +546,11 @@ export class IccGroupApi {
   modifyGroupApplicationId(id: string, applicationId: string): Promise<Group> {
     let _body = null
 
-    const _url = this.host + `/group/${encodeURIComponent(String(id))}/applicationId/${encodeURIComponent(String(applicationId))}` + '?ts=' + new Date().getTime()
+    const _url =
+      this.host +
+      `/group/${encodeURIComponent(String(id))}/applicationId/${encodeURIComponent(String(applicationId))}` +
+      '?ts=' +
+      new Date().getTime()
     let headers = this.headers
     return XHR.sendCommand('PUT', _url, headers, _body, this.fetchImpl, undefined, this.authenticationProvider.getAuthService())
       .then((doc) => new Group(doc.body as JSON))

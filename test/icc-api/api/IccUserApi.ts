@@ -1,6 +1,6 @@
 import { expect } from 'chai'
 import { randomUUID } from 'crypto'
-import { describeNoLite, getEnvironmentInitializer, hcp1Username, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import { describeNoLite, getEnvironmentInitializer, hcp1Username, newTestProjectId, setLocalStorage, TestUtils } from '../../utils/test_utils'
 import initApi = TestUtils.initApi
 import { getEnvVariables, TestVars } from '@icure/test-setup/types'
 import { DatabaseInitialisation } from '../../../icc-api/model/DatabaseInitialisation'
@@ -58,6 +58,7 @@ describeNoLite('User in group', () => {
       groupId,
       groupName,
       groupPwd,
+      newTestProjectId(),
       undefined,
       undefined,
       undefined,

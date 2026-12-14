@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { describeNoLite, getEnvironmentInitializer, setLocalStorage, TestUtils } from '../../utils/test_utils'
+import { describeNoLite, getEnvironmentInitializer, newTestProjectId, setLocalStorage, TestUtils } from '../../utils/test_utils'
 import 'isomorphic-fetch'
 import { UserTypeEnum } from '../../../icc-api/model/UserTypeEnum'
 import initMasterApi = TestUtils.initMasterApi
@@ -31,6 +31,7 @@ describeNoLite('Group', () => {
       groupId,
       groupName,
       randomUUID(),
+      newTestProjectId(),
       undefined,
       undefined,
       undefined,
