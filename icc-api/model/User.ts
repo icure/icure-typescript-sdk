@@ -113,7 +113,6 @@ export class User {
    * mobile phone of the user (used for token exchange or password recovery).
    */
   mobilePhone?: string
-  applicationTokens?: { [key: string]: string }
   /**
    * Encrypted and time-limited Authentication tokens used for inter-applications authentication
    */
