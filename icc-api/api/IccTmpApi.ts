@@ -1257,17 +1257,22 @@ export class IccTmpApi {
   }
 
   /**
-   *
-   * @param body
-   * @param from
+   * Replicates documents from a database of the current group to its tmp database.
+   * @param from the database of the group to replicate from (e.g. patient or healthdata)
+   * @param dbUserPassword the password of the CouchDB database user of the current group (not the password of the user making the request), used
+   * by the replication to access the group databases
+   * @param body the ids of the documents to replicate
    */
-  replicateToTmpDatabase(from: string, body?: Array<string>): Promise<ReplicatorDocument> {
+  replicateToTmpDatabase(from: string, dbUserPassword: string, body?: Array<string>): Promise<ReplicatorDocument> {
     let _body = null
     _body = body
 
     const _url = this.host + `/tmp/replicate/from/${encodeURIComponent(String(from))}` + '?ts=' + new Date().getTime()
     let headers = this.headers
-    headers = headers.filter((h) => h.header !== 'Content-Type').concat(new XHR.Header('Content-Type', 'application/json'))
+    headers = headers
+      .filter((h) => h.header !== 'Content-Type' && h.header !== 'db-user-password')
+      .concat(new XHR.Header('Content-Type', 'application/json'))
+      .concat(new XHR.Header('db-user-password', dbUserPassword))
     return XHR.sendCommand('POST', _url, headers, _body, this.fetchImpl, undefined, this.authenticationProvider.getAuthService())
       .then((doc) => new ReplicatorDocument(doc.body as JSON))
       .catch((err) => this.handleError(err))
